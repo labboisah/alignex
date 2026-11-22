@@ -6,6 +6,7 @@ use App\Models\OfflineActivationCode;
 use App\Models\OfflineServerActivation;
 use App\Models\Institution;
 use App\Models\Organization;
+use App\Models\OrganizationLicenseAssociation;
 use App\Models\PricingPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -151,6 +152,15 @@ class OfflineActivationCodeTest extends TestCase
     public function test_super_admin_context_navigation_includes_manage_activation(): void
     {
         $organization = Organization::factory()->create();
+        OrganizationLicenseAssociation::query()->create([
+            'organization_id' => $organization->id,
+            'provider' => 'kernelbridge',
+            'product_code' => 'ALIGNEX',
+            'license_uuid' => '22222222-2222-4222-8222-222222222222',
+            'subscription_uuid' => '11111111-1111-4111-8111-111111111111',
+            'status' => 'active',
+            'entitlements' => [],
+        ]);
         $admin = User::factory()->create([
             'role' => User::ROLE_SUPER_ADMIN,
             'active_context_type' => 'organization',

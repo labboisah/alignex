@@ -37,8 +37,48 @@ class OfflineReadinessEvidenceController extends Controller
                     'started_at' => $report->started_at?->toISOString(),
                     'closed_at' => $report->closed_at?->toISOString(),
                     'uploaded_at' => $report->uploaded_at?->toISOString(),
+                    ...$this->humanAssessment($report),
                 ]),
         ]);
+    }
+
+    /**
+     * Convert immutable drill counters into an operational decision without changing the signed evidence.
+     */
+    private function humanAssessment(OfflineReadinessReport $report): array
+    {
+        $capacityApproved = $report->readiness_status === 'ready'
+            && $report->expected_clients > 0
+            && $report->connected_clients >= $report->expected_clients
+            && $report->completed_clients >= $report->expected_clients
+            && $report->total_submissions >= $report->expected_clients
+            && $report->failed_clients === 0;
+
+        $testedCapacity = max(0, $report->expected_clients);
+        $connectionRate = $testedCapacity > 0 ? round(($report->connected_clients / $testedCapacity) * 100) : 0;
+        $completionRate = $testedCapacity > 0 ? round(($report->completed_clients / $testedCapacity) * 100) : 0;
+        $submissionRate = $testedCapacity > 0 ? round(($report->total_submissions / $testedCapacity) * 100) : 0;
+
+        return [
+            'approval_status' => $capacityApproved ? 'approved' : 'not_approved',
+            'tested_capacity' => $testedCapacity,
+            'connection_rate' => $connectionRate,
+            'completion_rate' => $completionRate,
+            'submission_rate' => $submissionRate,
+            'capacity_statement' => $capacityApproved
+                ? "This center is approved for a synthetic readiness capacity of {$testedCapacity} clients based on this drill. This approval applies to the tested setup and does not replace exam-owner authorization for a live exam."
+                : "This center is not approved for {$testedCapacity} clients from this drill. Resolve the incomplete or failed readiness conditions and repeat the drill before admitting candidates at this capacity.",
+            'outcome_statement' => $capacityApproved
+                ? 'The readiness drill completed successfully: every expected client connected, completed the synthetic paper, and submitted activity without a recorded failure.'
+                : 'The readiness drill did not provide complete evidence for approval: at least one readiness condition remains incomplete or a client was recorded as failed.',
+            'self_evaluation' => [
+                ['label' => 'All expected clients connected', 'passed' => $report->connected_clients >= $testedCapacity],
+                ['label' => 'All expected clients completed the drill', 'passed' => $report->completed_clients >= $testedCapacity],
+                ['label' => 'All expected clients submitted activity', 'passed' => $report->total_submissions >= $testedCapacity],
+                ['label' => 'No readiness client failed', 'passed' => $report->failed_clients === 0],
+                ['label' => 'Server marked the drill ready', 'passed' => $report->readiness_status === 'ready'],
+            ],
+        ];
     }
 
     public function download(OfflineReadinessReport $offlineReadinessReport): JsonResponse

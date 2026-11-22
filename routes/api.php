@@ -27,6 +27,8 @@ Route::prefix('candidate')->group(function (): void {
 Route::post('/results/verify', [ResultController::class, 'verify']);
 Route::post('/certificates/verify', [ProfessionalExamController::class, 'verify']);
 Route::post('/offline/activate', [OfflineServerActivationController::class, 'store']);
+Route::post('/offline/verify', [\App\Http\Controllers\Api\OfflineServerVerificationController::class, 'store']);
+Route::post('/webhooks/kernelbridge', \App\Http\Controllers\Api\KernelBridgeWebhookController::class)->middleware('throttle:120,1');
 Route::post('/offline/deactivate', [OfflineServerActivationController::class, 'deactivate']);
 Route::get('/offline/exam-packages/{examCode}', [OfflineExamPackageController::class, 'show']);
 Route::get('/offline/updates', [OfflineUpdateController::class, 'index']);

@@ -8,9 +8,11 @@
     "require": {
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^2.0",
+        "kernelbridge/licensing-client-laravel": "^1.2.3",
         "laravel/framework": "^13.8",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
+        "livewire/livewire": "^4.3",
         "tightenco/ziggy": "^2.0"
     },
     "require-dev": {
@@ -54,7 +56,8 @@
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi"
+            "@php artisan package:discover --ansi",
+            "@php artisan vendor:publish --tag=kernelbridge-licensing-assets --force --ansi"
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
@@ -83,6 +86,12 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        }
+    },
+    "repositories": {
+        "kernelbridge": {
+            "type": "path",
+            "url": "../kernelbridge-license/packages/laravel"
         }
     },
     "minimum-stability": "stable",

@@ -7,8 +7,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-#[Fillable(['created_by_user_id', 'organization_id', 'cbt_center_id', 'label', 'code_hash', 'code_encrypted', 'status', 'max_activations', 'activation_count', 'expires_at', 'license_expires_at', 'last_activated_at', 'last_device_id', 'last_admin_email', 'metadata'])]
+#[Fillable(['created_by_user_id', 'organization_id', 'cbt_center_id', 'license_owner_type', 'license_owner_id', 'label', 'code_hash', 'code_encrypted', 'status', 'max_activations', 'activation_count', 'expires_at', 'license_expires_at', 'last_activated_at', 'last_device_id', 'last_admin_email', 'metadata'])]
 class OfflineActivationCode extends Model
 {
     use HasFactory;
@@ -40,6 +41,11 @@ class OfflineActivationCode extends Model
     public function cbtCenter(): BelongsTo
     {
         return $this->belongsTo(CbtCenter::class);
+    }
+
+    public function licenseOwner(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     public function activations(): HasMany

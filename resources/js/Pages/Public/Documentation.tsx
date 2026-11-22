@@ -421,6 +421,7 @@ function Footer() {
                 <div>AlignEx documentation for secure CBT operations.</div>
                 <div className="flex flex-wrap gap-4 font-semibold">
                     <Link href="/" className="hover:text-primary">Home</Link>
+                    <Link href="/autoboot-client/download" className="hover:text-primary">Autoboot Client Package</Link>
                     <Link href="/login" className="hover:text-primary">Login</Link>
                     <Link href="/exam/login" className="hover:text-primary">Candidate Exam</Link>
                     <Link href="/verify-result" className="hover:text-primary">Verify Result</Link>

@@ -199,6 +199,20 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ORGANIZATION_ADMIN;
     }
 
+    public function canManageOrganizationLicense(): bool
+    {
+        return in_array($this->role, [
+            self::ROLE_SUPER_ADMIN,
+            self::ROLE_ORGANIZATION_ADMIN,
+            self::ROLE_INSTITUTION_ADMIN,
+            self::ROLE_CENTER_ADMIN,
+            self::ROLE_SCHOOL_ADMIN,
+            self::ROLE_SECONDARY_SCHOOL_ADMIN,
+            self::ROLE_PROFESSIONAL_SCHOOL_ADMIN,
+            self::ROLE_CBT_CENTER_ADMIN,
+        ], true);
+    }
+
     public function isInstitutionAdmin(): bool
     {
         return $this->role === self::ROLE_INSTITUTION_ADMIN;

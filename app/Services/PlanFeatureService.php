@@ -5,16 +5,18 @@ namespace App\Services;
 use App\Models\PricingPlan;
 use App\Models\User;
 use App\Support\PlanFeatures;
+use App\Models\Organization;
+use App\Models\CbtCenter;
+use App\Models\Institution;
+use App\Models\ProfessionalSchool;
+use App\Models\SecondarySchool;
+use App\Services\Licensing\OrganizationLicenseEntitlements;
 use Illuminate\Database\Eloquent\Model;
 
 class PlanFeatureService
 {
     public function planForUser(User $user): ?PricingPlan
     {
-        if ($user->isSuperAdmin()) {
-            return null;
-        }
-
         if ($user->institution_id !== null) {
             $institutionPlan = $this->planForOwner($user->institution);
 
@@ -38,8 +40,14 @@ class PlanFeatureService
 
     public function hasFeature(User $user, string $feature): bool
     {
+        $license = $this->licenseForUser($user);
+
         if ($user->isSuperAdmin()) {
-            return true;
+            return $license?->isActive() && ($this->licenseFeatures($license)[$feature] ?? false);
+        }
+
+        if ($license) {
+            return $this->licenseFeatures($license)[$feature] ?? false;
         }
 
         $plan = $this->planForUser($user);
@@ -56,6 +64,12 @@ class PlanFeatureService
      */
     public function featuresForOwner(?Model $owner): array
     {
+        $license = $this->licenseForOwner($owner);
+
+        if ($license) {
+            return $this->licenseFeatures($license);
+        }
+
         $features = $this->planForOwner($owner)?->features ?? [];
 
         return collect(PlanFeatures::labels())
@@ -69,9 +83,17 @@ class PlanFeatureService
     public function featuresForUser(User $user): array
     {
         if ($user->isSuperAdmin()) {
-            return collect(PlanFeatures::labels())
-                ->map(fn (): bool => true)
-                ->all();
+            $license = $this->licenseForUser($user);
+
+            return $license
+                ? $this->licenseFeatures($license)
+                : collect(PlanFeatures::labels())->map(fn (): bool => false)->all();
+        }
+
+        $license = $this->licenseForUser($user);
+
+        if ($license) {
+            return $this->licenseFeatures($license);
         }
 
         $features = $this->planForUser($user)?->features ?? [];
@@ -87,7 +109,13 @@ class PlanFeatureService
     public function planSummaryForUser(User $user): array
     {
         if ($user->isSuperAdmin()) {
-            return ['id' => null, 'slug' => 'super_admin', 'name' => 'Super Admin'];
+            $license = $this->licenseForUser($user);
+
+            return [
+                'id' => null,
+                'slug' => $license ? strtolower((string) $license->product_code) : null,
+                'name' => data_get($license?->provider_metadata, 'plan_name', 'No active plan'),
+            ];
         }
 
         $plan = $this->planForUser($user);
@@ -104,6 +132,15 @@ class PlanFeatureService
      */
     public function planSummaryForOwner(?Model $owner): array
     {
+        $license = $this->licenseForOwner($owner);
+        if ($license) {
+            return [
+                'id' => null,
+                'slug' => strtolower((string) $license->product_code),
+                'name' => data_get($license->provider_metadata, 'plan_name'),
+            ];
+        }
+
         $plan = $this->planForOwner($owner);
 
         return [
@@ -113,8 +150,81 @@ class PlanFeatureService
         ];
     }
 
+    /**
+     * Limit for the user's scope. A linked license is authoritative; otherwise the pricing plan applies.
+     */
+    public function limitForUser(User $user, string $key): int|float|null
+    {
+        $license = $this->licenseForUser($user);
+
+        if ($license) {
+            return app(OrganizationLicenseEntitlements::class)->limit($license, $key);
+        }
+
+        $value = data_get($this->planForUser($user)?->limits ?? [], $key);
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    public function licenseForUser(User $user): ?\App\Models\OrganizationLicenseAssociation
+    {
+        return $this->licenseForOwner($this->licenseOwnerForUser($user));
+    }
+
+    public function licenseOwnerForUser(User $user): ?Model
+    {
+        return $this->ownerForUser($user);
+    }
+
+    public function organizationForUser(User $user): ?Organization
+    {
+        $owner = $this->ownerForUser($user);
+
+        if ($owner instanceof Organization) {
+            return $owner;
+        }
+
+        if ($owner && method_exists($owner, 'organization')) {
+            $owner->loadMissing('organization');
+
+            return $owner->organization;
+        }
+
+        return null;
+    }
+
+    private function licenseForOwner(?Model $owner): ?\App\Models\OrganizationLicenseAssociation
+    {
+        return app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function licenseFeatures(\App\Models\OrganizationLicenseAssociation $license): array
+    {
+        return app(OrganizationLicenseEntitlements::class)->features($license);
+    }
+
     private function ownerForUser(User $user): ?Model
     {
+        if ($user->isSuperAdmin()) {
+            $context = app(CurrentContextService::class)->current($user);
+
+            if (! $context) {
+                return null;
+            }
+
+            return match ($context['type']) {
+                'organization' => Organization::query()->find($context['id']),
+                'institution' => Institution::query()->find($context['id']),
+                'secondary_school' => SecondarySchool::query()->find($context['id']),
+                'professional_school' => ProfessionalSchool::query()->find($context['id']),
+                'cbt_center' => CbtCenter::query()->find($context['id']),
+                default => null,
+            };
+        }
+
         return match (true) {
             $user->organization_id !== null => $user->organization,
             $user->institution_id !== null => $user->institution,

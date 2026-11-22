@@ -10,3 +10,11 @@
 body {
     background: #f8fafc;
 }
+
+.mt-4.w-full.rounded-md.border.border-border.bg-lightBackground > .mt-3.overflow-x-auto table td:first-child > div {
+    display: block;
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

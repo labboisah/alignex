@@ -97,6 +97,33 @@ class ExamMonitorTest extends TestCase
             ->assertJsonPath('feed.0.type', 'suspicious');
     }
 
+    public function test_supervisor_can_adjust_candidate_exam_time_during_the_attempt(): void
+    {
+        [$exam, $attempt] = $this->examWithAttempt();
+        $originalDueAt = $attempt->server_due_at->copy();
+        $supervisor = User::factory()->create([
+            'role' => User::ROLE_SUPERVISOR,
+            'center_id' => $exam->center_id,
+        ]);
+
+        $this->actingAs($supervisor)
+            ->postJson("/exams/{$exam->id}/monitor/attempts/{$attempt->id}/adjust-time", [
+                'minutes' => 15,
+                'reason' => 'Technical issue resolved, extend the exam window.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('adjusted', true)
+            ->assertJsonPath('summary.total_candidates', 1);
+
+        $attempt->refresh();
+        $this->assertTrue($attempt->server_due_at->greaterThan($originalDueAt));
+        $this->assertDatabaseHas('exam_audit_logs', [
+            'candidate_exam_attempt_id' => $attempt->id,
+            'event_type' => 'candidate_time_adjusted',
+            'actor_user_id' => $supervisor->id,
+        ]);
+    }
+
     public function test_supervisor_can_reset_candidate_attempt_without_deleting_saved_answers(): void
     {
         [$exam, $attempt] = $this->examWithAttempt();

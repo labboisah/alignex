@@ -108,6 +108,7 @@ export default function ExamMonitorShow({ exam, summary: initialSummary, rows: i
     const [loading, setLoading] = useState(false);
     const [flaggedOnly, setFlaggedOnly] = useState(false);
     const [resetting, setResetting] = useState<string | null>(null);
+    const [adjusting, setAdjusting] = useState<string | null>(null);
     const [ending, setEnding] = useState(false);
 
     const [error, setError] = useState('');
@@ -220,6 +221,38 @@ export default function ExamMonitorShow({ exam, summary: initialSummary, rows: i
         }
     };
 
+    const adjustTime = async (row: CandidateRow) => {
+        const response = window.prompt(`Add or subtract minutes for ${row.candidate_name}. Use a positive number to extend time or a negative number to reduce time.`, '15');
+
+        if (response === null || response.trim() === '') {
+            return;
+        }
+
+        const minutes = Number(response);
+
+        if (!Number.isFinite(minutes) || minutes < -180 || minutes > 180) {
+            setError('Please enter a value between -180 and 180 minutes.');
+            return;
+        }
+
+        setAdjusting(row.attempt_id);
+
+        try {
+            const payload = await postJson<{ row: CandidateRow; summary: Summary; feed: FeedItem[] }>(`/exams/${exam.id}/monitor/attempts/${row.attempt_id}/adjust-time`, {
+                minutes,
+                reason: `Supervisor adjusted candidate time by ${minutes} minutes.`,
+            });
+            setRows((current) => upsertRow(current, payload.row));
+            setSummary(payload.summary);
+            setFeed(payload.feed);
+            setError('');
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'The time adjustment failed. Please retry.');
+        } finally {
+            setAdjusting(null);
+        }
+    };
+
     return (
         <PortalAppShell title="Exam Monitor">
             <Head title={`${exam.title} Monitor`} />
@@ -281,7 +314,11 @@ export default function ExamMonitorShow({ exam, summary: initialSummary, rows: i
                                         <td>{row.remaining_time_label}</td>
                                         <td>{row.suspicious_event_count}</td>
                                         <td>{row.ip_address ?? 'N/A'}</td>
-                                        <td>
+                                        <td className="space-x-2">
+                                            <Button type="button" size="sm" variant="secondary" disabled={Boolean(row.adaptive) || adjusting === row.attempt_id} onClick={() => adjustTime(row)}>
+                                                <Clock className="h-4 w-4" />
+                                                {adjusting === row.attempt_id ? 'Updating...' : 'Adjust time'}
+                                            </Button>
                                             <Button type="button" size="sm" variant="secondary" disabled={Boolean(row.adaptive) || resetting === row.attempt_id} onClick={() => resetCandidate(row)}>
                                                 <RotateCcw className={`h-4 w-4 ${resetting === row.attempt_id ? 'animate-spin' : ''}`} />
                                                 {row.adaptive ? 'History retained' : 'Reset'}

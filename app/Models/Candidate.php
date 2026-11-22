@@ -130,6 +130,13 @@ class Candidate extends Model
         return $this->hasMany(CandidateExamAttempt::class);
     }
 
+    public function examSessions(): BelongsToMany
+    {
+        return $this->belongsToMany(ExamSession::class, 'exam_session_candidates')
+            ->withTimestamps()
+            ->withPivot(['exam_id']);
+    }
+
     public function performanceProfiles(): HasMany
     {
         return $this->hasMany(CandidatePerformanceProfile::class);

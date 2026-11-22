@@ -613,6 +613,7 @@ function Footer() {
                     <a href="#delivery" className="hover:text-primary">Delivery</a>
                     <a href="#security" className="hover:text-primary">Security</a>
                     <Link href="/pricing" className="hover:text-primary">Pricing</Link>
+                    <Link href="/autoboot-client/download" className="hover:text-primary">Autoboot Client Package</Link>
                     <Link href="/login" className="hover:text-primary">Login</Link>
                     <Link href="/exam/login" className="hover:text-primary">Candidate Exam</Link>
                     <Link href="/verify-certificate" className="hover:text-primary">Verify Certificate</Link>

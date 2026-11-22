@@ -1,6 +1,7 @@
 import { ReadinessChecklist, type ExamReadiness } from './ReadinessChecklist';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Award, BarChart3, BriefcaseBusiness, FileText, Monitor, Pencil, RefreshCw, Shuffle, Trash2, UserCheck, UserPlus, XCircle } from 'lucide-react';
+import { useMemo } from 'react';
 import { PageHeader, PortalAppShell, ProtectedAction, StatusBadge } from '@/Components/Platform';
 import { Button } from '@/Components/ui/button';
 import { Exam } from './types';
@@ -8,7 +9,7 @@ import { Exam } from './types';
 type Supervisor = { id: number | string; user_id: number | string; name?: string | null; email?: string | null; role: string; assigned_at?: string | null };
 type SupervisorOption = { id: number | string; name: string; email: string; role: string };
 
-export default function ShowExam({ exam, can, supervisors = [], supervisorOptions = [] }: { exam: { data: Exam }; can: { update: boolean; cancel: boolean; delete?: boolean; manageSupervisors?: boolean }; supervisors?: Supervisor[]; supervisorOptions?: SupervisorOption[] }) {
+export default function ShowExam({ exam, sessions = [], can, supervisors = [], supervisorOptions = [] }: { exam: { data: Exam }; sessions?: Array<{ id: string; name: string; status: string; candidate_ids: string[]; candidates: Array<{ id: string; name: string; candidate_number?: string | null }> }>; can: { update: boolean; cancel: boolean; delete?: boolean; manageSupervisors?: boolean }; supervisors?: Supervisor[]; supervisorOptions?: SupervisorOption[] }) {
     const auth = usePage().props.auth as { user?: { role?: string } };
     const isAssessmentRole = auth.user?.role === 'teacher' || auth.user?.role === 'facilitator';
     const noun = isAssessmentRole ? 'Assessment' : 'Exam';
@@ -16,6 +17,8 @@ export default function ShowExam({ exam, can, supervisors = [], supervisorOption
     const readiness = usePage().props.readiness as ExamReadiness | undefined;
     const adaptiveNotice = usePage().props.adaptive_notice as string | null;
     const { data, setData, post, processing, reset } = useForm({ user_id: '', role: 'supervisor' });
+    const sessionForm = useForm({ name: '', candidate_ids: [] as string[] });
+    const assignableCandidates = useMemo(() => ((record as any).candidates ?? []) as Array<{ id: string; full_name?: string | null; name?: string | null; candidate_number?: string | null; email?: string | null; phone?: string | null }>, [record]);
     const isSecondary = record.owner_context === 'secondary_school' || record.secondary_school_id;
     const isProfessional = record.owner_context === 'professional_school' || record.professional_school_id;
     const paperLabel = isProfessional ? 'Module' : 'Subject';
@@ -131,6 +134,101 @@ export default function ShowExam({ exam, can, supervisors = [], supervisorOption
                                 </tbody>
                             </table>
                         </div>
+                    </div>
+                </div>
+                <div className="mt-6 rounded-md border border-border bg-white p-5 shadow-sm">
+                    <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                        <div>
+                            <h2 className="font-semibold text-slateDark">Exam Batches</h2>
+                            <p className="mt-1 text-sm text-slate-600">Create separate batches and assign candidates with checkboxes. Each candidate may belong to only one batch for this exam.</p>
+                        </div>
+                    </div>
+
+                    <form
+                        className="mt-5 space-y-4"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!sessionForm.data.name.trim()) return;
+                            post(`/exams/${record.id}/sessions`, {
+                                preserveScroll: true,
+                                onSuccess: () => {
+                                    sessionForm.reset('name');
+                                    sessionForm.setData('candidate_ids', []);
+                                },
+                            });
+                        }}
+                    >
+                        <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-700">Batch name</label>
+                                <input
+                                    value={sessionForm.data.name}
+                                    onChange={(event) => sessionForm.setData('name', event.target.value)}
+                                    className="w-full rounded-md border border-border bg-slate-50 px-3 py-2 text-sm shadow-sm focus:border-primary focus:ring-primary"
+                                    placeholder="Hall A / Session 1"
+                                />
+                            </div>
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-slate-700">Selected candidates</label>
+                                <div className="rounded-md border border-border bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                                    {sessionForm.data.candidate_ids.length === 0 ? 'No candidates selected yet.' : `${sessionForm.data.candidate_ids.length} selected`}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                            {assignableCandidates.length === 0 && <div className="rounded-md border border-dashed border-border p-4 text-sm text-slate-500 md:col-span-2 xl:col-span-3">No candidates are assigned to this exam yet.</div>}
+                            {assignableCandidates.map((candidate) => {
+                                const candidateId = String(candidate.id);
+                                const checked = sessionForm.data.candidate_ids.includes(candidateId);
+                                return (
+                                    <label key={candidateId} className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-white p-3 shadow-sm hover:border-primary/50">
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={(event) => {
+                                                const next = event.target.checked
+                                                    ? [...sessionForm.data.candidate_ids, candidateId]
+                                                    : sessionForm.data.candidate_ids.filter((id) => id !== candidateId);
+                                                sessionForm.setData('candidate_ids', next);
+                                            }}
+                                            className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                                        />
+                                        <span>
+                                            <span className="block font-medium text-slateDark">{candidate.full_name ?? candidate.name ?? candidate.candidate_number ?? 'Candidate'}</span>
+                                            <span className="block text-xs text-slate-500">{candidate.candidate_number ?? candidate.email ?? candidate.phone ?? 'Candidate'}</span>
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+
+                        <div className="flex justify-end">
+                            <Button type="submit" disabled={processing || !sessionForm.data.name.trim()}>{processing ? 'Creating...' : 'Create Batch'}</Button>
+                        </div>
+                    </form>
+
+                    <div className="mt-6 space-y-4">
+                        {sessions.length === 0 && <div className="rounded-md border border-dashed border-border p-4 text-sm text-slate-500">No exam batches have been created yet.</div>}
+                        {sessions.map((session) => (
+                            <div key={session.id} className="rounded-md border border-border bg-slate-50 p-4">
+                                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                                    <div>
+                                        <div className="font-semibold text-slateDark">{session.name}</div>
+                                        <div className="text-xs text-slate-500">{session.candidates.length} candidate(s)</div>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Button type="button" variant="secondary" size="sm" onClick={() => window.confirm(`Delete batch “${session.name}”?`) && router.delete(`/exams/${record.id}/sessions/${session.id}`, { preserveScroll: true })}>Delete</Button>
+                                    </div>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {session.candidates.length === 0 && <span className="text-sm text-slate-500">No candidates selected.</span>}
+                                    {session.candidates.map((candidate) => (
+                                        <span key={candidate.id} className="rounded-full border border-primary/30 bg-primary/5 px-2 py-1 text-xs font-medium text-slate-700">{candidate.name}</span>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
                 <div className="mt-6 rounded-md border border-border bg-white p-5 shadow-sm">

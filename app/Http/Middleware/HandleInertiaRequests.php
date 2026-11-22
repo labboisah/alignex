@@ -136,6 +136,7 @@ class HandleInertiaRequests extends Middleware
                     ['label' => 'Applications', 'href' => '/admin-registrations', 'permission' => 'manageAdminRegistrations'],
                     ['label' => 'Pricing Plans', 'href' => '/pricing-plans', 'permission' => 'managePricingPlans'],
                     ['label' => 'App Releases', 'href' => '/app-releases', 'permission' => 'manageAppReleases'],
+                    ['label' => 'Server Benchmarks', 'href' => '/server-benchmarks', 'permission' => 'manageReadinessPackages'],
                     ['label' => 'Secondary Schools', 'href' => '/secondary-schools', 'permission' => 'manageSchools'],
                     ['label' => 'Professional Schools', 'href' => '/professional-schools', 'permission' => 'manageSchools'],
                     ['label' => 'CBT Centers', 'href' => '/cbt-centers', 'permission' => 'manageCenters'],
@@ -155,9 +156,9 @@ class HandleInertiaRequests extends Middleware
                 ['label' => 'Reports', 'children' => [
                     ['label' => 'Reports', 'href' => '/reports', 'permission' => 'viewReports'],
                 ]],
-                ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                 ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                 ['label' => 'Documentation', 'href' => '/documentation'],
             ]);
         } elseif ($sharedSupervisionNavigation !== []) {
@@ -188,9 +189,9 @@ class HandleInertiaRequests extends Middleware
                     ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
                     ['label' => 'Academic Reports', 'href' => '/reports', 'permission' => 'viewReports'],
                 ]],
-                ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                 ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                 ['label' => 'Settings', 'href' => $institutionBase.'/edit', 'permission' => 'manageSettings'],
                 ['label' => 'Documentation', 'href' => '/documentation'],
             ]);
@@ -203,9 +204,9 @@ class HandleInertiaRequests extends Middleware
                 ['label' => 'Questions', 'href' => '/questions', 'permission' => 'manageQuestionBank'],
                 ['label' => 'Exams/Assessment', 'href' => '/exams', 'permission' => 'manageExams'],
                 ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
-                ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                 ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                 ['label' => 'Documentation', 'href' => '/documentation'],
             ]);
         } elseif ($user->isFacilitator()) {
@@ -221,9 +222,9 @@ class HandleInertiaRequests extends Middleware
                     ['label' => 'Questions', 'href' => $base.'/questions', 'permission' => 'manageQuestionBank'],
                     ['label' => 'Exams/Assessment', 'href' => '/exams', 'permission' => 'manageExams'],
                     ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
-                    ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                    ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                     ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                     ['label' => 'Documentation', 'href' => '/documentation'],
                 ]);
             }
@@ -249,9 +250,9 @@ class HandleInertiaRequests extends Middleware
                     ]],
                     ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
                     ['label' => 'Reports', 'href' => '/reports', 'permission' => 'viewReports', 'feature' => 'custom_reports'],
-                    ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                    ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                     ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                     ['label' => 'Documentation', 'href' => '/documentation'],
                     ['label' => 'Settings', 'href' => '/settings', 'permission' => 'manageSettings'],
                 ],
@@ -278,9 +279,9 @@ class HandleInertiaRequests extends Middleware
                         ['label' => 'Reports', 'href' => '/reports', 'permission' => 'viewReports', 'feature' => 'custom_reports'],
                     ]],
                     ['label' => 'Documentation', 'href' => '/documentation'],
-                    ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                    ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                     ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                     ['label' => 'Settings', 'href' => '/settings', 'permission' => 'manageSettings'],
                 ],
                 'cbt_center' => [
@@ -301,9 +302,9 @@ class HandleInertiaRequests extends Middleware
                         ['label' => 'Reports', 'href' => '/reports', 'permission' => 'viewReports', 'feature' => 'custom_reports'],
                     ]],
                     ['label' => 'Documentation', 'href' => '/documentation'],
-                    ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                    ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                     ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                     ['label' => 'Center Settings', 'href' => $cbtCenterBase.'/edit', 'permission' => 'manageCenters'],
                 ],
                 default => [
@@ -329,9 +330,9 @@ class HandleInertiaRequests extends Middleware
                         ['label' => 'Users', 'href' => '/users', 'permission' => 'manageUsers'],
                     ]],
                     ['label' => 'Documentation', 'href' => '/documentation'],
-                    ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                    ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                     ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                    ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                     ['label' => 'Settings', 'href' => '/settings', 'permission' => 'manageSettings'],
                 ],
             });
@@ -359,9 +360,9 @@ class HandleInertiaRequests extends Middleware
                     ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
                     ['label' => 'Academic Reports', 'href' => '/reports', 'permission' => 'viewReports'],
                 ]],
-                ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+                ['label' => 'Offline Server', 'href' => '/offline-server/download'],
                 ['label' => 'Client App', 'href' => '/candidate-client/download'],
-                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer', 'feature' => 'offline_activation'],
+                ['label' => 'Activation Codes', 'href' => '/offline-activation-codes', 'permission' => 'downloadOfflineServer'],
                 ['label' => 'Settings', 'href' => $institutionBase.'/edit', 'permission' => 'manageSettings'],
                 ['label' => 'Documentation', 'href' => '/documentation'],
             ]);
@@ -396,7 +397,24 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
-        return $this->filterNavigation($navigation->all(), $user);
+        if ($user->canManageOrganizationLicense()
+            && ! $navigation->contains(fn (array $item): bool => ($item['href'] ?? null) === '/license-activation')) {
+            $navigation->push(['label' => 'License Activation', 'href' => '/license-activation']);
+        }
+
+        if ($user->canManageOrganizationLicense()
+            && ! $navigation->contains(fn (array $item): bool => ($item['href'] ?? null) === '/registered-servers')) {
+            $navigation->push(['label' => 'Registered Servers', 'href' => '/registered-servers']);
+        }
+
+        $filteredNavigation = $this->filterNavigation($navigation->all(), $user);
+
+        if ($user->canManageOrganizationLicense()
+            && ! collect($filteredNavigation)->contains(fn (array $item): bool => ($item['href'] ?? null) === '/offline-server/download')) {
+            $filteredNavigation[] = ['label' => 'Offline Server', 'href' => '/offline-server/download'];
+        }
+
+        return $filteredNavigation;
     }
 
     /**
@@ -455,7 +473,7 @@ class HandleInertiaRequests extends Middleware
             ['label' => 'Candidates', 'href' => '/candidates?department_id='.$user->department_id, 'permission' => 'manageExams'],
             ['label' => 'Candidate Groups', 'href' => '/candidate-groups?department_id='.$user->department_id, 'permission' => 'manageExams'],
             ['label' => 'Results', 'href' => '/results', 'permission' => 'viewReports'],
-            ['label' => 'Offline Server', 'href' => '/offline-server/download', 'feature' => 'offline_activation'],
+            ['label' => 'Offline Server', 'href' => '/offline-server/download'],
             ['label' => 'Documentation', 'href' => '/documentation'],
         ];
     }

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\OfflineActivationGuard;
 use App\Services\OfflineExamCapabilityService;
 use App\Services\OfflinePaperProofService;
+use App\Services\ServerBenchmarkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -56,6 +57,27 @@ class OfflineExamPackageController extends Controller
 
         if ($candidates->isEmpty()) {
             return response()->json(['message' => 'Assign candidates before importing this exam offline.'], 422);
+        }
+
+        $cpuCores = $request->input('cpu_cores', $request->header('X-AlignEx-Server-Cpu-Cores'));
+        $ramGb = $request->input('ram_gb', $request->header('X-AlignEx-Server-Ram-Gb'));
+        $storageGb = $request->input('storage_gb', $request->header('X-AlignEx-Server-Storage-Gb'));
+
+        if ($cpuCores !== null && $ramGb !== null && $storageGb !== null) {
+            $hardwareResult = app(ServerBenchmarkService::class)->matchForExam(
+                (int) $cpuCores,
+                (int) $ramGb,
+                (int) $storageGb,
+                $candidates->count(),
+            );
+
+            if ($hardwareResult['benchmark'] === null || $candidates->count() > (int) $hardwareResult['approved_capacity']) {
+                return response()->json([
+                    'message' => $hardwareResult['action_message'],
+                    'approved_capacity' => (int) $hardwareResult['approved_capacity'],
+                    'candidate_count' => $candidates->count(),
+                ], 409);
+            }
         }
 
         $attempts = CandidateExamAttempt::query()

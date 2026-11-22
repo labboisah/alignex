@@ -226,6 +226,54 @@ class ExamMonitorService
         }, 3);
     }
 
+    public function adjustAttemptTime(Exam $exam, CandidateExamAttempt $attempt, User $actor, int $minutes, ?string $reason = null): CandidateExamAttempt
+    {
+        if ($attempt->status === CandidateExamAttempt::STATUS_NOT_STARTED) {
+            throw ValidationException::withMessages(['exam' => 'This attempt has not started yet.']);
+        }
+
+        if (in_array($attempt->status, [CandidateExamAttempt::STATUS_SUBMITTED, CandidateExamAttempt::STATUS_AUTO_SUBMITTED, CandidateExamAttempt::STATUS_DISQUALIFIED], true)) {
+            throw ValidationException::withMessages(['exam' => 'This attempt is already closed and cannot have its time adjusted.']);
+        }
+
+        return DB::transaction(function () use ($exam, $attempt, $actor, $minutes, $reason): CandidateExamAttempt {
+            $attempt = CandidateExamAttempt::query()->where('exam_id', $exam->id)->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+            $previousDueAt = $attempt->server_due_at?->copy();
+            $adjustedDueAt = $attempt->server_due_at ? $attempt->server_due_at->copy()->addMinutes($minutes) : now()->addMinutes($minutes);
+
+            if ($exam->ends_at && $adjustedDueAt->greaterThan($exam->ends_at)) {
+                $adjustedDueAt = $exam->ends_at;
+            }
+
+            $attempt->update([
+                'server_due_at' => $adjustedDueAt,
+            ]);
+
+            ExamAuditLog::query()->create([
+                'exam_id' => $exam->id,
+                'exam_session_id' => $attempt->exam_session_id,
+                'candidate_exam_attempt_id' => $attempt->id,
+                'actor_user_id' => $actor->id,
+                'actor_type' => 'supervisor',
+                'event_type' => 'candidate_time_adjusted',
+                'description' => $reason ?: 'Candidate exam time adjusted by supervisor.',
+                'metadata' => [
+                    'minutes' => $minutes,
+                    'previous_due_at' => $previousDueAt?->toISOString(),
+                    'adjusted_due_at' => $adjustedDueAt->toISOString(),
+                    'reason' => $reason,
+                ],
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'occurred_at' => now(),
+            ]);
+
+            $this->broadcast($exam, 'candidate_time_adjusted', $attempt, ['reason' => $reason, 'minutes' => $minutes]);
+
+            return $attempt->refresh();
+        });
+    }
+
     public function resetAttempt(Exam $exam, CandidateExamAttempt $attempt, User $actor, string $reason): CandidateExamAttempt
     {
         if (app(AdaptiveLifecycleService::class)->handles($attempt)) {

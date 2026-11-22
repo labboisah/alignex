@@ -31,6 +31,14 @@ class CandidateClientDownloadController extends Controller
             ]);
         }
 
+        $package = public_path('downloads/candidate-client/AlignEx-Client-App-0.2.0-win-unpacked.zip');
+
+        if (is_file($package)) {
+            return response()->download($package, basename($package), [
+                'Content-Type' => 'application/zip',
+            ]);
+        }
+
         $installer = collect([
             public_path('downloads/candidate-client/AlignEx-Client-App-Setup-0.1.3.exe'),
             ...(glob(public_path('downloads/candidate-client/AlignEx-Client-App-Setup-*.exe')) ?: []),

@@ -57,3 +57,4 @@ Artisan::command('offline:activation-code {--organization_id=} {--cbt_center_id=
 })->purpose('Create an offline server activation code for an organization or CBT center');
 
 Schedule::command('adaptive:expire')->everyMinute()->withoutOverlapping();
+Schedule::command('kernelbridge:reconcile-licenses')->hourly()->withoutOverlapping();

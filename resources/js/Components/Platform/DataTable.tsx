@@ -23,7 +23,7 @@ export function DataTable<T extends Record<string, unknown>>({ columns, rows: so
     }
 
     return (
-        <>{filterable && filters.controls}<div className={cn('overflow-hidden rounded-md border border-border bg-white shadow-sm', className)}>
+        <>{filterable && filters.controls}<div className={cn('overflow-visible rounded-md border border-border bg-white shadow-sm', className)}>
             <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                     <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-500">

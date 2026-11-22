@@ -54,7 +54,7 @@ export function ActionDropdown({ label = 'Actions', items, trigger }: { label?: 
     }, [open]);
 
     return (
-        <div ref={menuRef} className="relative inline-flex">
+        <div ref={menuRef} className="relative z-10 inline-flex">
             {trigger ? (
                 <button type="button" onClick={toggleOpen} className="inline-flex" aria-expanded={open} aria-haspopup="menu">
                     {trigger}
@@ -69,7 +69,7 @@ export function ActionDropdown({ label = 'Actions', items, trigger }: { label?: 
             {open && (
                 <div
                     className={cn(
-                        'absolute right-0 z-50 min-w-48 rounded-md border border-border bg-white p-1 shadow-lg',
+                        'absolute right-0 z-[60] min-w-48 rounded-md border border-border bg-white p-1 shadow-lg',
                         placement === 'up' ? 'bottom-full mb-1' : 'top-full mt-1',
                     )}
                     role="menu"

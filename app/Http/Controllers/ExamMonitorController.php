@@ -226,6 +226,36 @@ class ExamMonitorController extends Controller
         ]);
     }
 
+    public function adjustTime(Request $request, Exam $exam, CandidateExamAttempt $attempt): JsonResponse
+    {
+        $this->authorizeExam($request->user(), $exam);
+        abort_unless($attempt->exam_id === $exam->id, 404);
+
+        $data = $request->validate([
+            'minutes' => ['required', 'integer', 'between:-180,180'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $attempt = $this->monitor->adjustAttemptTime(
+                $exam,
+                $attempt,
+                $request->user(),
+                (int) $data['minutes'],
+                $data['reason'] ?? null,
+            );
+        } catch (ValidationException $exception) {
+            return response()->json(['message' => $exception->getMessage(), 'errors' => $exception->errors()], 422);
+        }
+
+        return response()->json([
+            'adjusted' => true,
+            'row' => $this->monitor->row($attempt),
+            'summary' => $this->monitor->summary($exam->fresh()),
+            'feed' => $this->monitor->feed($exam->fresh()),
+        ]);
+    }
+
     private function authorizeExam(User $user, Exam $exam): void
     {
         $hasMonitorPermission = $user->hasPermission('viewSupervisorMonitor') || $user->hasPermission('manageExams');

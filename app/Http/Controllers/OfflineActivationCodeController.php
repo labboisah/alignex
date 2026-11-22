@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OfflineActivationCode;
 use App\Models\OfflineServerActivation;
 use App\Services\PlanFeatureService;
+use App\Services\Licensing\OrganizationLicenseEntitlements;
 use App\Support\AccessControl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,22 +20,69 @@ class OfflineActivationCodeController extends Controller
 {
     public function index(Request $request): Response
     {
-        abort_unless($request->user()?->hasPermission('downloadOfflineServer'), 403);
-
         $user = $request->user();
         $yearlyCode = $this->yearlyCodeForUser($user->id);
-        $codes = OfflineActivationCode::query()
-            ->with(['creator:id,name,email', 'organization:id,name', 'cbtCenter:id,name', 'activations'])
-            ->when(! $user->isSuperAdmin(), fn ($query) => $query->where('created_by_user_id', $user->id))
+        $planFeatures = app(PlanFeatureService::class);
+        $owner = $planFeatures->licenseOwnerForUser($user);
+        $license = app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
+        $canManageActivationCodes = $user->canManageOrganizationLicense()
+            && $license?->isActive();
+        $codes = $canManageActivationCodes ? OfflineActivationCode::query()
+            ->with(['creator:id,name,email', 'organization:id,name', 'cbtCenter:id,name', 'licenseOwner', 'activations'])
+            ->where('license_owner_type', $owner->getMorphClass())
+            ->where('license_owner_id', $owner->getKey())
             ->latest()
             ->limit(100)
             ->get()
-            ->map(fn (OfflineActivationCode $code): array => $this->activationCodeRow($code));
+            ->map(fn (OfflineActivationCode $code): array => $this->activationCodeRow($code)) : collect();
 
         return Inertia::render('OfflineActivationCodes/Index', [
             'codes' => $codes,
-            'canGenerateCode' => $yearlyCode === null,
+            'canGenerateCode' => $canManageActivationCodes && $yearlyCode === null,
+            'canManageActivationCodes' => $canManageActivationCodes,
+            'canManageLicense' => $user->canManageOrganizationLicense() && $owner !== null,
             'generationLockedUntil' => $yearlyCode?->created_at?->copy()->addYear()->toISOString(),
+        ]);
+    }
+
+    public function registeredServers(Request $request): Response
+    {
+        $user = $request->user();
+        abort_unless($user?->canManageOrganizationLicense(), 403);
+
+        $planFeatures = app(PlanFeatureService::class);
+        $owner = $planFeatures->licenseOwnerForUser($user);
+        abort_unless($owner && $user->canManageOrganizationLicense(), 403);
+        $servers = OfflineServerActivation::query()
+            ->with(['activationCode.activations', 'activationCode.organization', 'activationCode.cbtCenter'])
+            ->whereHas('activationCode', fn ($query) => $query
+                ->where('license_owner_type', $owner->getMorphClass())
+                ->where('license_owner_id', $owner->getKey()))
+            ->latest('activated_at')
+            ->limit(500)
+            ->get()
+            ->map(function (OfflineServerActivation $activation): array {
+                $code = $activation->activationCode;
+
+                return [
+                    'id' => $activation->id,
+                    'device_id' => $activation->device_id,
+                    'center_name' => $activation->cbtCenter?->name ?? $activation->center_name ?? $code?->cbtCenter?->name,
+                    'admin_email' => $activation->admin_email,
+                    'status' => $activation->status,
+                    'activated_at' => $activation->activated_at?->toISOString(),
+                    'expires_at' => $activation->expires_at?->toISOString(),
+                    'offline_activation_code' => $code ? $this->decryptCode($code) : 'Unavailable',
+                    'activation_code_status' => $code?->status,
+                    'activation_code_expires_at' => $code?->expires_at?->toISOString(),
+                    'activation_code_device_limit' => $code?->max_activations,
+                    'active_devices' => $code?->activations->where('status', 'activated')->count() ?? 0,
+                ];
+            });
+
+        return Inertia::render('RegisteredServers/Index', [
+            'ownerName' => $owner->name,
+            'servers' => $servers,
         ]);
     }
 
@@ -70,8 +118,15 @@ class OfflineActivationCodeController extends Controller
         abort_unless($request->user()?->hasPermission('downloadOfflineServer'), 403);
 
         $user = $request->user();
-        $centerId = $user->cbt_center_id ?? $user->center_id;
-        $organizationId = $user->organization_id;
+        $planFeatures = app(PlanFeatureService::class);
+        $owner = $planFeatures->licenseOwnerForUser($user);
+        abort_unless($owner && $user->canManageOrganizationLicense(), 403);
+        $license = app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
+        if (! $license?->isActive()) {
+            return back()->withErrors(['activation_code' => 'An active KernelBridge license is required to generate an offline server activation code.']);
+        }
+        $centerId = $owner instanceof \App\Models\CbtCenter ? $owner->id : null;
+        $organizationId = $owner instanceof \App\Models\Organization ? $owner->id : null;
 
         $yearlyCode = $this->yearlyCodeForUser($user->id);
 
@@ -88,6 +143,8 @@ class OfflineActivationCodeController extends Controller
             'created_by_user_id' => $user->id,
             'organization_id' => $organizationId,
             'cbt_center_id' => $centerId,
+            'license_owner_type' => $owner->getMorphClass(),
+            'license_owner_id' => $owner->getKey(),
             'label' => 'Offline server activation',
             'code_hash' => Hash::make($plainCode),
             'code_encrypted' => Crypt::encryptString($plainCode),
@@ -95,7 +152,7 @@ class OfflineActivationCodeController extends Controller
             'max_activations' => $maxDevices,
             'activation_count' => 0,
             'expires_at' => null,
-            'license_expires_at' => now()->addYear(),
+            'license_expires_at' => $license->expires_at,
         ]);
 
         return redirect()
@@ -107,6 +164,11 @@ class OfflineActivationCodeController extends Controller
     public function reset(Request $request, OfflineActivationCode $offlineActivationCode): RedirectResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
+
+        $this->revokeGrants(OfflineServerActivation::query()
+            ->where('offline_activation_code_id', $offlineActivationCode->id)
+            ->where('status', 'activated')
+            ->get());
 
         DB::transaction(function () use ($offlineActivationCode): void {
             OfflineServerActivation::query()
@@ -135,6 +197,8 @@ class OfflineActivationCodeController extends Controller
         abort_unless($request->user()?->isSuperAdmin(), 403);
         abort_unless((int) $activation->offline_activation_code_id === (int) $offlineActivationCode->id, 404);
 
+        $this->revokeGrants(collect([$activation]));
+
         DB::transaction(function () use ($offlineActivationCode, $activation): void {
             $activation->forceFill([
                 'status' => 'revoked',
@@ -159,6 +223,31 @@ class OfflineActivationCodeController extends Controller
             return Crypt::decryptString($code->code_encrypted);
         } catch (\Throwable) {
             return 'Unavailable';
+        }
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, OfflineServerActivation>  $activations
+     */
+    private function revokeGrants($activations): void
+    {
+        foreach ($activations->filter(fn (OfflineServerActivation $activation): bool => filled($activation->kernelbridge_grant_uuid)) as $activation) {
+            try {
+                $activation->loadMissing('activationCode.organization', 'activationCode.cbtCenter');
+                $code = $activation->activationCode;
+                $entitlements = app(\App\Services\Licensing\OrganizationLicenseEntitlements::class);
+                $owner = $code?->cbtCenter && $entitlements->licenseFor($code->cbtCenter)
+                    ? $code->cbtCenter
+                    : $code?->organization;
+                $license = $entitlements->licenseFor($owner);
+                $service = app(\App\Services\Licensing\KernelBridgeLicenseService::class);
+                $service->revokeInstallationGrant(
+                    $activation->kernelbridge_grant_uuid,
+                    $service->apiBaseUrlForLicense($license),
+                );
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                abort(502, (string) collect($exception->errors())->flatten()->first());
+            }
         }
     }
 
@@ -199,7 +288,7 @@ class OfflineActivationCodeController extends Controller
             'activation_count' => $activeCount,
             'max_activations' => $maxActivations,
             'remaining_activations' => max(0, $maxActivations - $activeCount),
-            'license_expires_at' => $code->license_expires_at?->toISOString(),
+            'license_expires_at' => ($license ? $license->expires_at : $code->license_expires_at)?->toISOString(),
             'last_activated_at' => $code->last_activated_at?->toISOString(),
             'last_device_id' => $code->last_device_id,
             'last_admin_email' => $code->last_admin_email,
@@ -226,6 +315,7 @@ class OfflineActivationCodeController extends Controller
     {
         $activeCount = $code->activations->where('status', 'activated')->count();
         $maxActivations = max((int) $code->max_activations, 1);
+        $license = app(OrganizationLicenseEntitlements::class)->licenseFor($code->licenseOwner ?? $code->organization);
 
         return [
             'id' => $code->id,
@@ -249,8 +339,15 @@ class OfflineActivationCodeController extends Controller
 
     private function maxDeviceActivationsForUser($user): int
     {
-        $plan = app(PlanFeatureService::class)->planForUser($user);
-        $limit = data_get($plan?->limits ?? [], 'max_devices');
+        $service = app(PlanFeatureService::class);
+        $license = $service->licenseForUser($user);
+        $limit = $license
+            ? app(\App\Services\Licensing\OrganizationLicenseEntitlements::class)->installationLimit($license)
+            : $service->limitForUser($user, 'max_devices');
+
+        if (is_infinite((float) $limit)) {
+            return 1000;
+        }
 
         return is_numeric($limit) && (int) $limit > 0 ? (int) $limit : 1;
     }

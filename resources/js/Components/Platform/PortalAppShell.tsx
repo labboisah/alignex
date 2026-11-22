@@ -99,6 +99,8 @@ const iconByLabel = {
     'Offline Server': Download,
     'Client App': MonitorDown,
     'Activation Codes': ShieldCheck,
+    'License Activation': ShieldCheck,
+    'Registered Servers': MonitorDown,
     'Manage Activation': ShieldCheck,
     Settings,
     'Center Settings': Settings,

@@ -22,6 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\EnsureUserHasPermission::class,
             'context.access' => \App\Http\Middleware\EnsureEntityContextAccess::class,
             'plan.feature' => \App\Http\Middleware\EnsurePlanFeature::class,
+            'organization.license' => \App\Http\Middleware\EnsureOrganizationLicenseActive::class,
+            'license.manager' => \App\Http\Middleware\EnsureLicenseManager::class,
         ]);
 
         $middleware->web(append: [

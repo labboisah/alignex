@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 #[Fillable(['pricing_plan_id', 'name', 'code', 'organization_type', 'description', 'logo', 'website', 'contact_person', 'email', 'phone', 'address', 'status'])]
 class Organization extends Model
@@ -43,6 +45,20 @@ class Organization extends Model
     public function pricingPlan(): BelongsTo
     {
         return $this->belongsTo(PricingPlan::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $organization): void {
+            if (blank($organization->uuid)) {
+                $organization->uuid = (string) Str::uuid();
+            }
+        });
+    }
+
+    public function kernelbridgeLicense(): HasOne
+    {
+        return $this->hasOne(OrganizationLicenseAssociation::class)->where('provider', 'kernelbridge');
     }
 
     public function users(): HasMany

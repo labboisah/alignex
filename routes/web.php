@@ -6,6 +6,7 @@ use App\Http\Controllers\AdaptivePreparationController;
 use App\Http\Controllers\AdaptiveReportController;
 use App\Http\Controllers\AdaptiveResearchController;
 use App\Http\Controllers\AdminRegistrationController;
+use App\Http\Controllers\AutobootClientDownloadController;
 use App\Http\Controllers\AppReleaseController;
 use App\Http\Controllers\CandidateClientDownloadController;
 use App\Http\Controllers\CandidateController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\CurrentContextController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamMonitorController;
+use App\Http\Controllers\ExamSessionController;
 use App\Http\Controllers\ExamPaperController;
 use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\InstitutionStructureController;
@@ -38,6 +40,7 @@ use App\Http\Controllers\RecruitmentController;
 use App\Http\Controllers\ResultController;
 use App\Http\Controllers\SchoolController;
 use App\Http\Controllers\SecondarySchoolController;
+use App\Http\Controllers\ServerBenchmarkController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\UserController;
@@ -47,6 +50,7 @@ use Inertia\Inertia;
 Route::get('/', PublicWelcomeController::class)->name('home');
 Route::get('/documentation', fn () => Inertia::render('Public/Documentation'))->name('documentation.public');
 Route::get('/autoboot-readiness', fn () => Inertia::render('Public/AutobootReadiness'))->name('autoboot-readiness.public');
+Route::get('/autoboot-client/download', AutobootClientDownloadController::class)->name('autoboot-client.download');
 Route::get('/pricing', PublicPricingController::class)->name('pricing.public');
 
 Route::get('/ui-preview', fn () => Inertia::render('UiPreview/Index'))->name('ui-preview');
@@ -64,19 +68,31 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/register-admin/submitted', [AdminRegistrationController::class, 'thankYou'])->name('admin-registrations.thank-you');
 });
 
-Route::middleware(['auth', 'portal.user'])->group(function () {
+Route::middleware(['auth', 'portal.user', 'organization.license'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/offline-server/download', OfflineServerDownloadController::class)
-        ->middleware('plan.feature:offline_activation')
         ->name('offline-server.download');
     Route::get('/candidate-client/download', CandidateClientDownloadController::class)
         ->name('candidate-client.download');
+    Route::get('/license-activation', \App\Livewire\OrganizationLicenseActivationPage::class)
+        ->name('license-activation.index');
+    Route::post('/license-activation', [\App\Http\Controllers\OrganizationLicenseController::class, 'claim'])
+        ->middleware(['license.manager', 'throttle:10,1'])
+        ->name('organization.license.activate');
     Route::get('/offline-activation-codes', [OfflineActivationCodeController::class, 'index'])
-        ->middleware(['permission:downloadOfflineServer', 'plan.feature:offline_activation'])
         ->name('offline-activation-codes.index');
+    Route::get('/registered-servers', [OfflineActivationCodeController::class, 'registeredServers'])
+        ->middleware(['license.manager'])
+        ->name('registered-servers.index');
     Route::post('/offline-activation-codes', [OfflineActivationCodeController::class, 'store'])
-        ->middleware(['permission:downloadOfflineServer', 'plan.feature:offline_activation'])
+        ->middleware(['permission:downloadOfflineServer'])
         ->name('offline-activation-codes.store');
+    Route::post('/organization/license/claim', [\App\Http\Controllers\OrganizationLicenseController::class, 'claim'])
+        ->middleware(['license.manager', 'throttle:10,1'])
+        ->name('organization.license.claim');
+    Route::post('/organization/license/refresh', [\App\Http\Controllers\OrganizationLicenseController::class, 'refresh'])
+        ->middleware(['license.manager', 'throttle:10,1'])
+        ->name('organization.license.refresh');
     Route::get('/admin/manage-activation', [OfflineActivationCodeController::class, 'resetIndex'])
         ->middleware('role:super_admin')
         ->name('offline-activation-codes.reset-index');
@@ -120,14 +136,14 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
     Route::post('/exams/attempts/{attempt}/retake/cancel', [CandidateRetakeController::class, 'cancel'])->middleware('throttle:20,1')->name('exams.attempts.retake.cancel');
 
     Route::middleware('permission:viewReports')->group(function (): void {
-        Route::get('/exams/{exam}/adaptive/research', [AdaptiveResearchController::class, 'show'])->name('adaptive.research');
-        Route::get('/exams/{exam}/adaptive/research/template/{snapshot}', [AdaptiveResearchController::class, 'template'])->name('adaptive.research.template');
-        Route::post('/exams/{exam}/adaptive/research/calibrations', [AdaptiveResearchController::class, 'import'])->name('adaptive.research.import');
-        Route::post('/exams/{exam}/adaptive/research/calibrations/{calibration}', [AdaptiveResearchController::class, 'transition'])->name('adaptive.research.transition');
-        Route::post('/exams/{exam}/adaptive/research/evaluate', [AdaptiveResearchController::class, 'evaluate'])->middleware('throttle:10,1')->name('adaptive.research.evaluate');
-        Route::post('/exams/{exam}/adaptive/research/runs/{run}/replay', [AdaptiveResearchController::class, 'replay'])->middleware('throttle:10,1')->name('adaptive.research.replay');
-        Route::get('/results/adaptive/exams/{exam}', [AdaptiveReportController::class, 'index'])->name('results.adaptive.index');
-        Route::get('/results/adaptive/progressions/{progression}', [AdaptiveReportController::class, 'show'])->name('results.adaptive.show');
+        Route::get('/exams/{exam}/adaptive/research', [AdaptiveResearchController::class, 'show'])->middleware('plan.feature:adaptive_exam')->name('adaptive.research');
+        Route::get('/exams/{exam}/adaptive/research/template/{snapshot}', [AdaptiveResearchController::class, 'template'])->middleware('plan.feature:adaptive_exam')->name('adaptive.research.template');
+        Route::post('/exams/{exam}/adaptive/research/calibrations', [AdaptiveResearchController::class, 'import'])->middleware('plan.feature:adaptive_exam')->name('adaptive.research.import');
+        Route::post('/exams/{exam}/adaptive/research/calibrations/{calibration}', [AdaptiveResearchController::class, 'transition'])->middleware('plan.feature:adaptive_exam')->name('adaptive.research.transition');
+        Route::post('/exams/{exam}/adaptive/research/evaluate', [AdaptiveResearchController::class, 'evaluate'])->middleware(['plan.feature:adaptive_exam', 'throttle:10,1'])->name('adaptive.research.evaluate');
+        Route::post('/exams/{exam}/adaptive/research/runs/{run}/replay', [AdaptiveResearchController::class, 'replay'])->middleware(['plan.feature:adaptive_exam', 'throttle:10,1'])->name('adaptive.research.replay');
+        Route::get('/results/adaptive/exams/{exam}', [AdaptiveReportController::class, 'index'])->middleware('plan.feature:adaptive_exam')->name('results.adaptive.index');
+        Route::get('/results/adaptive/progressions/{progression}', [AdaptiveReportController::class, 'show'])->middleware('plan.feature:adaptive_exam')->name('results.adaptive.show');
         Route::get('/results/adaptive/progressions/{progression}/export.csv', [AdaptiveReportController::class, 'export'])->middleware('plan.feature:csv_export')->name('results.adaptive.export');
     });
 
@@ -151,6 +167,13 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
         Route::post('/pricing-plans', [PricingPlanController::class, 'store'])->name('pricing-plans.store');
         Route::patch('/pricing-plans/{pricingPlan}', [PricingPlanController::class, 'update'])->name('pricing-plans.update');
         Route::delete('/pricing-plans/{pricingPlan}', [PricingPlanController::class, 'destroy'])->name('pricing-plans.destroy');
+    });
+
+    Route::middleware(['role:super_admin', 'permission:manageReadinessPackages'])->group(function (): void {
+        Route::get('/server-benchmarks', [ServerBenchmarkController::class, 'index'])->name('server-benchmarks.index');
+        Route::post('/server-benchmarks', [ServerBenchmarkController::class, 'store'])->name('server-benchmarks.store');
+        Route::patch('/server-benchmarks/{serverBenchmark}', [ServerBenchmarkController::class, 'update'])->name('server-benchmarks.update');
+        Route::delete('/server-benchmarks/{serverBenchmark}', [ServerBenchmarkController::class, 'destroy'])->name('server-benchmarks.destroy');
     });
 
     Route::middleware(['role:super_admin', 'permission:manageAppReleases'])->group(function (): void {
@@ -289,12 +312,12 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
         Route::post('/professional-schools/{professionalSchool}/question-banks', [ProfessionalSchoolController::class, 'storeQuestionBank'])->name('professional-schools.question-banks.store');
         Route::get('/professional-schools/{professionalSchool}/questions', [ProfessionalSchoolController::class, 'questions'])->name('professional-schools.questions.index');
         Route::get('/professional-schools/{professionalSchool}/questions/template', [ProfessionalSchoolController::class, 'questionTemplate'])->name('professional-schools.questions.template');
-        Route::post('/professional-schools/{professionalSchool}/questions/import', [ProfessionalSchoolController::class, 'importQuestions'])->name('professional-schools.questions.import');
+        Route::post('/professional-schools/{professionalSchool}/questions/import', [ProfessionalSchoolController::class, 'importQuestions'])->middleware('plan.feature:question_import')->name('professional-schools.questions.import');
         Route::get('/professional-schools/{professionalSchool}/certificates', [ProfessionalSchoolController::class, 'certificates'])->middleware('plan.feature:certificate_generation')->name('professional-schools.certificates.index');
         Route::get('/professional-schools/{professionalSchool}/candidates', [ProfessionalSchoolController::class, 'candidates'])->name('professional-schools.candidates.index');
         Route::get('/professional-schools/{professionalSchool}/candidates/template', [ProfessionalSchoolController::class, 'candidateTemplate'])->name('professional-schools.candidates.template');
         Route::post('/professional-schools/{professionalSchool}/candidates', [ProfessionalSchoolController::class, 'storeCandidate'])->name('professional-schools.candidates.store');
-        Route::post('/professional-schools/{professionalSchool}/candidates/import', [ProfessionalSchoolController::class, 'importCandidates'])->name('professional-schools.candidates.import');
+        Route::post('/professional-schools/{professionalSchool}/candidates/import', [ProfessionalSchoolController::class, 'importCandidates'])->middleware('plan.feature:candidate_import')->name('professional-schools.candidates.import');
     });
 
     Route::middleware(['role:super_admin,organization_admin,examiner', 'permission:manageExams'])->group(function (): void {
@@ -340,7 +363,7 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
         Route::get('/cbt-centers/{cbtCenter}/candidates', [CbtCenterController::class, 'candidates'])->name('cbt-centers.candidates.index');
         Route::post('/cbt-centers/{cbtCenter}/candidates', [CbtCenterController::class, 'storeCandidate'])->name('cbt-centers.candidates.store');
         Route::get('/cbt-centers/{cbtCenter}/candidates/template', [CbtCenterController::class, 'candidatesTemplate'])->name('cbt-centers.candidates.template');
-        Route::post('/cbt-centers/{cbtCenter}/candidates/import', [CbtCenterController::class, 'importCandidates'])->name('cbt-centers.candidates.import');
+        Route::post('/cbt-centers/{cbtCenter}/candidates/import', [CbtCenterController::class, 'importCandidates'])->middleware('plan.feature:candidate_import')->name('cbt-centers.candidates.import');
         Route::get('/cbt-centers/{cbtCenter}/question-banks', [CbtCenterController::class, 'questionBanks'])->name('cbt-centers.question-banks.index');
         Route::post('/cbt-centers/{cbtCenter}/question-banks', [CbtCenterController::class, 'storeQuestionBank'])->name('cbt-centers.question-banks.store');
         Route::post('/cbt-centers/{cbtCenter}/external-exams', [CbtCenterController::class, 'assignExternalExam'])->name('cbt-centers.external-exams.store');
@@ -372,7 +395,7 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
     Route::middleware('role:super_admin,organization_admin,institution_admin,examiner,teacher,facilitator,school_admin,secondary_school_admin,professional_school_admin,center_admin,cbt_center_admin,supervisor')->group(function (): void {
         Route::middleware('permission:manageQuestionBank')->group(function (): void {
             Route::get('/subjects/template', [SubjectController::class, 'template'])->name('subjects.template');
-            Route::post('/subjects/import', [SubjectController::class, 'import'])->name('subjects.import');
+            Route::post('/subjects/import', [SubjectController::class, 'import'])->middleware('plan.feature:question_import')->name('subjects.import');
             Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
             Route::get('/subjects/create', [SubjectController::class, 'create'])->name('subjects.create');
             Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');
@@ -381,7 +404,7 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
             Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy'])->name('subjects.destroy');
 
             Route::get('/topics/template', [TopicController::class, 'template'])->name('topics.template');
-            Route::post('/topics/import', [TopicController::class, 'import'])->name('topics.import');
+            Route::post('/topics/import', [TopicController::class, 'import'])->middleware('plan.feature:question_import')->name('topics.import');
             Route::get('/topics', [TopicController::class, 'index'])->name('topics.index');
             Route::get('/topics/create', [TopicController::class, 'create'])->name('topics.create');
             Route::post('/topics', [TopicController::class, 'store'])->name('topics.store');
@@ -390,7 +413,7 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
             Route::delete('/topics/{topic}', [TopicController::class, 'destroy'])->name('topics.destroy');
 
             Route::get('/question-bank/template', [QuestionBankController::class, 'template'])->name('question-bank.template');
-            Route::post('/question-bank/import', [QuestionBankController::class, 'import'])->name('question-bank.import');
+            Route::post('/question-bank/import', [QuestionBankController::class, 'import'])->middleware('plan.feature:question_import')->name('question-bank.import');
             Route::get('/question-bank', [QuestionBankController::class, 'index'])->name('question-bank.index');
             Route::get('/question-bank/create', [QuestionBankController::class, 'create'])->name('question-bank.create');
             Route::post('/question-bank', [QuestionBankController::class, 'store'])->name('question-bank.store');
@@ -400,7 +423,7 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
             Route::delete('/question-bank/{questionBank}', [QuestionBankController::class, 'destroy'])->name('question-bank.destroy');
 
             Route::get('/questions/template', [QuestionController::class, 'template'])->name('questions.template');
-            Route::post('/questions/import', [QuestionController::class, 'import'])->name('questions.import');
+            Route::post('/questions/import', [QuestionController::class, 'import'])->middleware('plan.feature:question_import')->name('questions.import');
             Route::get('/questions', [QuestionController::class, 'index'])->name('questions.index');
             Route::get('/questions/create', [QuestionController::class, 'create'])->name('questions.create');
             Route::post('/questions', [QuestionController::class, 'store'])->name('questions.store');
@@ -423,11 +446,14 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
             Route::post('/exams/{exam}/supervisors', [ExamController::class, 'storeSupervisor'])->name('exams.supervisors.store');
             Route::delete('/exams/{exam}/supervisors/{supervisor}', [ExamController::class, 'destroySupervisor'])->name('exams.supervisors.destroy');
             Route::post('/exams/{exam}/participants/refresh', [ExamController::class, 'refreshParticipants'])->name('exams.participants.refresh');
-            Route::get('/exams/{exam}/adaptive/pilot', [AdaptivePilotController::class, 'show'])->name('exams.adaptive.pilot');
-            Route::post('/exams/{exam}/adaptive/pilot', [AdaptivePilotController::class, 'update']);
-            Route::post('/exams/{exam}/adaptive/pilot/packages', [AdaptivePilotController::class, 'package']);
-            Route::get('/exams/{exam}/adaptive', [AdaptivePreparationController::class, 'show'])->name('exams.adaptive.show');
-            Route::post('/exams/{exam}/adaptive/prepare', [AdaptivePreparationController::class, 'store'])->name('exams.adaptive.prepare');
+            Route::post('/exams/{exam}/sessions', [ExamSessionController::class, 'store'])->name('exams.sessions.store');
+            Route::patch('/exams/{exam}/sessions/{examSession}', [ExamSessionController::class, 'update'])->name('exams.sessions.update');
+            Route::delete('/exams/{exam}/sessions/{examSession}', [ExamSessionController::class, 'destroy'])->name('exams.sessions.destroy');
+            Route::get('/exams/{exam}/adaptive/pilot', [AdaptivePilotController::class, 'show'])->middleware('plan.feature:adaptive_exam')->name('exams.adaptive.pilot');
+            Route::post('/exams/{exam}/adaptive/pilot', [AdaptivePilotController::class, 'update'])->middleware('plan.feature:adaptive_exam');
+            Route::post('/exams/{exam}/adaptive/pilot/packages', [AdaptivePilotController::class, 'package'])->middleware('plan.feature:adaptive_exam');
+            Route::get('/exams/{exam}/adaptive', [AdaptivePreparationController::class, 'show'])->middleware('plan.feature:adaptive_exam')->name('exams.adaptive.show');
+            Route::post('/exams/{exam}/adaptive/prepare', [AdaptivePreparationController::class, 'store'])->middleware('plan.feature:adaptive_exam')->name('exams.adaptive.prepare');
             Route::get('/exams/{exam}/papers', [ExamPaperController::class, 'show'])->name('exams.papers.show');
             Route::post('/exams/{exam}/papers/generate', [ExamPaperController::class, 'generate'])->name('exams.papers.generate');
             Route::get('/exams/{exam}/recruitment', [RecruitmentController::class, 'show'])->name('exams.recruitment.show');
@@ -503,13 +529,14 @@ Route::middleware(['auth', 'portal.user'])->group(function () {
         Route::get('/exams/{exam}/monitor/events', [ExamMonitorController::class, 'events'])->name('exams.monitor.events');
         Route::get('/exams/{exam}/monitor/incident-report', [ExamMonitorController::class, 'incidentReport'])->name('exams.monitor.incident-report');
         Route::post('/exams/{exam}/monitor/end', [ExamMonitorController::class, 'end'])->name('exams.monitor.end');
+        Route::post('/exams/{exam}/monitor/attempts/{attempt}/adjust-time', [ExamMonitorController::class, 'adjustTime'])->name('exams.monitor.adjust-time');
         Route::post('/exams/{exam}/monitor/attempts/{attempt}/reset', [ExamMonitorController::class, 'reset'])->name('exams.monitor.reset');
         Route::get('/assigned-exams', [ExamMonitorController::class, 'assignedExams'])->name('assigned-exams.index');
 
         Route::middleware('permission:manageExams')->group(function (): void {
             Route::get('/candidates/template', [CandidateController::class, 'template'])->name('candidates.template');
-            Route::post('/candidates/import', [CandidateController::class, 'import'])->name('candidates.import');
-            Route::get('/candidates/import-errors/{filename}', [CandidateController::class, 'errorReport'])->name('candidates.import-errors');
+            Route::post('/candidates/import', [CandidateController::class, 'import'])->middleware('plan.feature:candidate_import')->name('candidates.import');
+            Route::get('/candidates/import-errors/{filename}', [CandidateController::class, 'errorReport'])->middleware('plan.feature:candidate_import')->name('candidates.import-errors');
             Route::get('/candidates/assignments', [CandidateController::class, 'assignments'])->name('candidates.assignments');
             Route::post('/candidates/assign', [CandidateController::class, 'assign'])->name('candidates.assign');
             Route::delete('/exams/{exam}/candidates/{candidate}', [CandidateController::class, 'unassign'])->name('candidates.unassign');

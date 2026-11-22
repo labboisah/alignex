@@ -83,8 +83,24 @@ class ExamController extends Controller
         Gate::authorize('view', $exam);
         $exam = app(ExamStatusService::class)->sync($exam);
 
+        $exam->load(['sessions.candidates' => fn ($query) => $query->select('candidates.id', 'candidates.first_name', 'candidates.last_name', 'candidates.candidate_number')]);
+
         return Inertia::render('Exams/Show', [
             'exam' => ExamResource::make($exam->load(['organization', 'institution', 'faculty', 'department', 'school', 'center', 'secondarySchool', 'professionalSchool', 'cbtCenter', 'examType', 'questionBank', 'examSubjects.subject', 'examSubjects.questionBank', 'candidates'])->loadCount(['participants', 'attempts', 'examSubjects'])),
+            'sessions' => $exam->sessions()->with('candidates:id,first_name,last_name,candidate_number')->orderBy('created_at')->get()->map(fn ($session) => [
+                'id' => $session->id,
+                'name' => $session->name,
+                'status' => $session->status,
+                'starts_at' => $session->starts_at?->toISOString(),
+                'ends_at' => $session->ends_at?->toISOString(),
+                'capacity' => $session->capacity,
+                'candidate_ids' => $session->candidates->pluck('id')->values()->all(),
+                'candidates' => $session->candidates->map(fn ($candidate) => [
+                    'id' => $candidate->id,
+                    'name' => trim(($candidate->first_name ?? '').' '.($candidate->last_name ?? '')) ?: ($candidate->candidate_number ?? 'Candidate'),
+                    'candidate_number' => $candidate->candidate_number,
+                ])->values()->all(),
+            ])->values()->all(),
             'adaptive_notice' => app(AdaptiveRolloutService::class)->isAdaptive($exam) ? 'Candidates begin at Level 1 and can improve weaker areas in further levels, according to your settings.' : null,
             'readiness' => app(\App\Services\ExamReadinessService::class)->inspect($exam),
             'supervisors' => $this->supervisorRows($exam),

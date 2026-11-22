@@ -1,5 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Copy, KeyRound, Loader2, Plus } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Copy, KeyRound, Loader2, MonitorDown, Plus, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { AlertBanner, DataTable, PageHeader, PortalAppShell, StatusBadge } from '@/Components/Platform';
 import { Button } from '@/Components/ui/button';
@@ -26,14 +26,15 @@ type ActivationCodeRow = {
 type Props = {
     codes: ActivationCodeRow[];
     canGenerateCode: boolean;
+    canManageActivationCodes: boolean;
+    canManageLicense: boolean;
     generationLockedUntil: string | null;
 };
 
-export default function OfflineActivationCodesIndex({ codes, canGenerateCode, generationLockedUntil }: Props) {
+export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil }: Props) {
     const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
     const { post, processing, errors } = useForm({});
-
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         post('/offline-activation-codes', {
@@ -54,14 +55,25 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ge
     }
 
     return (
-        <PortalAppShell title="Offline Activation Codes">
-            <Head title="Offline Activation Codes" />
+        <PortalAppShell title="Offline Server Activation Codes">
+            <Head title="Offline Server Activation Codes" />
             <section className="mx-auto max-w-7xl space-y-6">
                 <PageHeader
                     eyebrow="Offline Delivery"
-                    title="Activation Codes"
-                    description="Generate activation codes for the generic AlignEx Center Server app. Scope and license settings are handled automatically."
+                    title="Offline Server Activation Codes"
+                    description="Generate and manage codes used to activate AlignEx offline server installations."
                 />
+
+                {canManageLicense && (
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild type="button" variant="outline">
+                            <Link href="/license-activation"><ShieldCheck className="h-4 w-4" />Manage KernelBridge License</Link>
+                        </Button>
+                        <Button asChild type="button" variant="outline">
+                            <Link href="/registered-servers"><MonitorDown className="h-4 w-4" />Registered Servers</Link>
+                        </Button>
+                    </div>
+                )}
 
                 {Object.keys(errors).length > 0 && (
                     <AlertBanner tone="danger" title="Unable to generate activation code" message={String(errors.activation_code ?? 'Please try again or contact a platform administrator.')} />
@@ -69,29 +81,29 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ge
 
                 {copyError && <AlertBanner tone="danger" title="Copy failed" message={copyError} />}
 
-                <form onSubmit={submit} className="rounded-md border border-border bg-white p-5 shadow-sm">
+                {canManageActivationCodes && <form onSubmit={submit} className="rounded-md border border-border bg-white p-5 shadow-sm">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 items-center justify-center rounded-md bg-green-50 text-primary">
                                 <KeyRound className="h-5 w-5" />
                             </div>
                             <div>
-                                <h2 className="font-semibold text-slateDark">Generate Code</h2>
+                                <h2 className="font-semibold text-slateDark">Generate Offline Server Activation Code</h2>
                                 <p className="text-sm text-slate-500">
                                     {canGenerateCode
-                                        ? 'A one-year activation code will be created for your account scope using the device limit in your pricing plan.'
+                                        ? 'An offline server activation code will be created using the expiry and installation limit in your active plan.'
                                         : `You already generated a code for this yearly period. Next generation: ${formatDate(generationLockedUntil)}.`}
                                 </p>
                             </div>
                         </div>
                         <Button disabled={processing || !canGenerateCode}>
                             {processing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                            Generate Activation Code
+                            Generate Offline Server Activation Code
                         </Button>
                     </div>
-                </form>
+                </form>}
 
-                <DataTable<ActivationCodeRow>
+                {canManageActivationCodes && <DataTable<ActivationCodeRow>
                     rows={codes}
                     emptyTitle="No activation codes generated"
                     columns={[
@@ -131,7 +143,7 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ge
                         { key: 'last_activated_at', header: 'Last Activated', render: (code) => formatDate(code.last_activated_at) },
                         { key: 'created_at', header: 'Generated At', render: (code) => formatDate(code.created_at) },
                     ]}
-                />
+                />}
             </section>
         </PortalAppShell>
     );
