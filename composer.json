@@ -8,7 +8,7 @@
     "require": {
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^2.0",
-        "kernelbridge/licensing-client-laravel": "^1.2.3",
+        "kernelbridge/licensing-client-laravel": "dev-laravel-package",
         "laravel/framework": "^13.8",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
@@ -88,12 +88,12 @@
             "php-http/discovery": true
         }
     },
-    "repositories": {
-        "kernelbridge": {
-            "type": "path",
-            "url": "../kernelbridge-license/packages/laravel"
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/labboisah/kernelbridge-license.git"
         }
-    },
+    ],
     "minimum-stability": "stable",
     "prefer-stable": true
 }
