@@ -69,6 +69,9 @@ class AcademyExamPackageService
                 return $existing;
             }
 
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockOwner($organization);
+
             $candidate = Candidate::query()->updateOrCreate(
                 [
                     'organization_id' => $organization->id,
@@ -102,6 +105,15 @@ class AcademyExamPackageService
 
             $examCode = strtoupper($examData['code']);
             $existingExam = Exam::query()->where('code', $examCode)->first();
+            if (! $existingExam) {
+                $limits->assertWithinOwnerLimit(
+                    $organization,
+                    'max_exams',
+                    $limits->countForOwner($organization, Exam::class),
+                    attribute: 'exam',
+                    resource: 'exams',
+                );
+            }
             $settings = array_replace_recursive(
                 $existingExam?->settings ?? [],
                 [
@@ -145,10 +157,20 @@ class AcademyExamPackageService
                 ],
             );
 
+            $subjectCode = 'KBA-'.substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($examData['title'])) ?: 'EXAM', 0, 20);
+            if (! Subject::query()->where('organization_id', $organization->id)->where('code', $subjectCode)->exists()) {
+                $limits->assertWithinOwnerLimit(
+                    $organization,
+                    'max_subjects',
+                    $limits->countForOwner($organization, Subject::class),
+                    attribute: 'package_id',
+                    resource: 'subjects',
+                );
+            }
             $subject = Subject::query()->updateOrCreate(
                 [
                     'organization_id' => $organization->id,
-                    'code' => 'KBA-'.substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($examData['title'])) ?: 'EXAM', 0, 20),
+                    'code' => $subjectCode,
                 ],
                 [
                     'owner_type' => Exam::OWNER_ORGANIZATION,
@@ -158,10 +180,20 @@ class AcademyExamPackageService
                     'status' => Subject::STATUS_ACTIVE,
                 ],
             );
+            $bankCode = 'KBA-PKG-'.$examData['external_id'];
+            if (! QuestionBank::query()->where('organization_id', $organization->id)->where('code', $bankCode)->exists()) {
+                $limits->assertWithinOwnerLimit(
+                    $organization,
+                    'max_banks',
+                    $limits->countForOwner($organization, QuestionBank::class),
+                    attribute: 'package_id',
+                    resource: 'question banks',
+                );
+            }
             $bank = QuestionBank::query()->updateOrCreate(
                 [
                     'organization_id' => $organization->id,
-                    'code' => 'KBA-PKG-'.$examData['external_id'],
+                    'code' => $bankCode,
                 ],
                 [
                     'owner_type' => Exam::OWNER_ORGANIZATION,
@@ -194,6 +226,33 @@ class AcademyExamPackageService
                     'package_id' => 'The candidate already has an open attempt for this exam.',
                 ]);
             }
+
+            $candidateAlreadyAssigned = $exam->candidates()->whereKey($candidate->id)->exists();
+            $limits->assertWithinOwnerLimit(
+                $organization,
+                'max_exam_candidate',
+                $exam->candidates()->count(),
+                $candidateAlreadyAssigned ? 0 : 1,
+                'candidate',
+                'candidates per exam',
+            );
+
+            $externalQuestionIds = collect($questionsData)->pluck('external_id')->all();
+            $existingExternalQuestionIds = $externalQuestionIds === []
+                ? []
+                : Question::query()
+                    ->where('question_bank_id', $bank->id)
+                    ->whereIn('scoring_metadata->kernelbridge_external_id', $externalQuestionIds)
+                    ->pluck('scoring_metadata->kernelbridge_external_id')
+                    ->all();
+            $limits->assertWithinOwnerLimit(
+                $organization,
+                'max_bank_questions',
+                $bank->questions()->count(),
+                count(array_diff($externalQuestionIds, $existingExternalQuestionIds)),
+                'questions',
+                'questions in this question bank',
+            );
 
             $totalMarksCents = 0;
             foreach ($questionsData as $index => $questionData) {

@@ -2,12 +2,13 @@
 
 namespace App\Services\Licensing;
 
-use App\Models\Organization;
-use App\Models\OrganizationLicenseAssociation;
 use App\Models\OfflineActivationCode;
 use App\Models\OfflineServerActivation;
+use App\Models\Organization;
+use App\Models\OrganizationLicenseAssociation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +59,7 @@ class KernelBridgeLicenseService
             || blank($payload['subscription_uuid'] ?? null) || ($payload['business_uuid'] ?? null) !== $businessUuid) {
             throw ValidationException::withMessages(['activation_code' => 'KernelBridge returned an incomplete or mismatched account-link request.']);
         }
+
         return $this->persistAccountLink($owner, $payload, $apiBaseUrl, $existing);
     }
 
@@ -435,7 +437,21 @@ class KernelBridgeLicenseService
                 ->all();
         }
 
-        return $entitlements;
+        return collect($entitlements)
+            ->map(function (mixed $grant): mixed {
+                if (! is_array($grant)) {
+                    return $grant;
+                }
+
+                if (array_key_exists('limit', $grant)) {
+                    return ($grant['enabled'] ?? true) === false
+                        ? false
+                        : (in_array($grant['limit'], [null, 'enabled'], true) ? ($grant['enabled'] ?? true) : $grant['limit']);
+                }
+
+                return $grant['enabled'] ?? $grant;
+            })
+            ->all();
     }
 
     private function productCode(): string
@@ -471,7 +487,7 @@ class KernelBridgeLicenseService
             ->withToken((string) config('kernelbridge.api_token'));
     }
 
-    private function failOnError(\Illuminate\Http\Client\Response $response, string $field): void
+    private function failOnError(Response $response, string $field): void
     {
         if ($response->successful()) {
             return;

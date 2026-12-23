@@ -2,6 +2,8 @@
 
 **Status:** Online integration foundation implemented; offline Center Server integration remains the next implementation milestone.
 
+For the step-by-step client-server setup, package publishing examples, launch flow, and webhook verification code, see the [Client Website Integration Developer Guide](client-integration-developer-guide.md).
+
 ## 1. Purpose
 
 Allow a client to manage its organization, candidates, questions, paper generation, and exam configuration in its own application, then use AlignEx only for exam delivery and return of delivery results.

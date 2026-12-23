@@ -80,7 +80,9 @@ Actual candidate-exam resource use must be measured on the target hardware and L
 
 The Center Server concurrency model, bottlenecks, and required offline-delivery load validation are documented in [offline Center Server concurrency audit](offline-center-server-concurrency-audit-2026-09-23.md).
 
-External client applications may own exam authoring and publish immutable exam packages to AlignEx for online or offline-center delivery. The proposed integration boundary, package contract, multi-app configuration, and delivery/sync workflows are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md).
+External client applications may own exam authoring and publish immutable exam packages to AlignEx for online delivery. The architecture and package contract are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md); developers implementing a client website should follow the [Client Website Integration Developer Guide](client-integration-developer-guide.md). Offline Center Server fetching and synchronization remain future work.
+
+AlignEx publishes its module, feature, and quota definitions to KernelBridge with the `kernelbridge:publish-entitlement-catalog` command. The catalog contents, limit scopes, revision process, and current enforcement boundary are documented in [AlignEx KernelBridge Entitlement Catalog](alignex-kernelbridge-entitlement-catalog.md).
 
 ## Future Adaptive Workflow
 

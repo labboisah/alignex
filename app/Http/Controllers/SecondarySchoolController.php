@@ -16,6 +16,7 @@ use App\Models\StudentGroup;
 use App\Models\Subject;
 use App\Models\Topic;
 use App\Models\User;
+use App\Services\EntitlementLimitService;
 use App\Services\RecordDeletionService;
 use App\Services\SecondarySchoolService;
 use App\Support\ReferenceCode;
@@ -562,7 +563,17 @@ class SecondarySchoolController extends Controller
         $data = $request->validate($this->teacherRulesForUser());
         $this->authorizeTeacherSubjectIds($secondarySchool, $data['school_class_id'], $data['subject_ids']);
 
-        DB::transaction(function () use ($secondarySchool, $data): void {
+        $limits = app(EntitlementLimitService::class);
+        DB::transaction(function () use ($secondarySchool, $data, $limits): void {
+            $limits->lockOwner($secondarySchool);
+            $limits->assertWithinOwnerLimit(
+                $secondarySchool,
+                'max_teachers',
+                $limits->countForOwner($secondarySchool, User::class, fn ($query) => $query->where('role', User::ROLE_TEACHER)),
+                attribute: 'email',
+                resource: 'teachers',
+            );
+
             $teacher = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -629,11 +640,22 @@ class SecondarySchoolController extends Controller
             ? strtoupper($data['code'])
             : ReferenceCode::unique($data['name'], Subject::query()->where('secondary_school_id', $secondarySchool->id));
 
-        $secondarySchool->subjects()->create([
-            ...$data,
-            'owner_type' => Exam::OWNER_SECONDARY_SCHOOL,
-            'owner_id' => $secondarySchool->id,
-        ]);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($secondarySchool, function () use ($limits, $secondarySchool, $data): void {
+            $limits->assertWithinOwnerLimit(
+                $secondarySchool,
+                'max_subjects',
+                $limits->countForOwner($secondarySchool, Subject::class),
+                attribute: 'name',
+                resource: 'subjects',
+            );
+
+            $secondarySchool->subjects()->create([
+                ...$data,
+                'owner_type' => Exam::OWNER_SECONDARY_SCHOOL,
+                'owner_id' => $secondarySchool->id,
+            ]);
+        });
 
         return back()->with('success', 'Subject created.');
     }
@@ -1056,7 +1078,17 @@ class SecondarySchoolController extends Controller
         $data = $request->validate($this->teacherRulesForUser());
         $this->authorizeLegacyTeacherSubjectIds($school, $data['school_class_id'], $data['subject_ids']);
 
-        DB::transaction(function () use ($school, $data): void {
+        $limits = app(EntitlementLimitService::class);
+        DB::transaction(function () use ($school, $data, $limits): void {
+            $limits->lockOwner($school);
+            $limits->assertWithinOwnerLimit(
+                $school,
+                'max_teachers',
+                $limits->countForOwner($school, User::class, fn ($query) => $query->where('role', User::ROLE_TEACHER)),
+                attribute: 'email',
+                resource: 'teachers',
+            );
+
             $teacher = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],

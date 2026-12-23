@@ -2,15 +2,16 @@
 
 namespace App\Services;
 
-use App\Models\PricingPlan;
-use App\Models\User;
-use App\Support\PlanFeatures;
-use App\Models\Organization;
 use App\Models\CbtCenter;
 use App\Models\Institution;
+use App\Models\Organization;
+use App\Models\OrganizationLicenseAssociation;
+use App\Models\PricingPlan;
 use App\Models\ProfessionalSchool;
 use App\Models\SecondarySchool;
+use App\Models\User;
 use App\Services\Licensing\OrganizationLicenseEntitlements;
+use App\Support\PlanFeatures;
 use Illuminate\Database\Eloquent\Model;
 
 class PlanFeatureService
@@ -155,18 +156,55 @@ class PlanFeatureService
      */
     public function limitForUser(User $user, string $key): int|float|null
     {
-        $license = $this->licenseForUser($user);
+        return $this->limitForOwner($this->limitOwnerForUser($user), $key);
+    }
+
+    public function limitForOwner(?Model $owner, string $key): int|float|null
+    {
+        $license = $this->licenseForOwner($owner);
 
         if ($license) {
             return app(OrganizationLicenseEntitlements::class)->limit($license, $key);
         }
 
-        $value = data_get($this->planForUser($user)?->limits ?? [], $key);
+        $value = data_get($this->planForOwner($owner)?->limits ?? [], $key);
 
         return is_numeric($value) ? (int) $value : null;
     }
 
-    public function licenseForUser(User $user): ?\App\Models\OrganizationLicenseAssociation
+    public function limitOwnerForUser(User $user): ?Model
+    {
+        return $this->limitOwnerForOwner($this->licenseOwnerForUser($user));
+    }
+
+    public function limitOwnerForOwner(?Model $owner): ?Model
+    {
+        if (! $owner) {
+            return null;
+        }
+
+        $license = $this->licenseForOwner($owner);
+
+        if ($license) {
+            return $license->licenseOwner ?? $license->organization ?? $owner;
+        }
+
+        if ($owner && $this->planForOwner($owner)) {
+            return $owner;
+        }
+
+        if ($owner && method_exists($owner, 'organization')) {
+            $owner->loadMissing('organization');
+
+            if ($owner->organization && $this->planForOwner($owner->organization)) {
+                return $owner->organization;
+            }
+        }
+
+        return $owner;
+    }
+
+    public function licenseForUser(User $user): ?OrganizationLicenseAssociation
     {
         return $this->licenseForOwner($this->licenseOwnerForUser($user));
     }
@@ -193,7 +231,7 @@ class PlanFeatureService
         return null;
     }
 
-    private function licenseForOwner(?Model $owner): ?\App\Models\OrganizationLicenseAssociation
+    private function licenseForOwner(?Model $owner): ?OrganizationLicenseAssociation
     {
         return app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
     }
@@ -201,7 +239,7 @@ class PlanFeatureService
     /**
      * @return array<string, bool>
      */
-    private function licenseFeatures(\App\Models\OrganizationLicenseAssociation $license): array
+    private function licenseFeatures(OrganizationLicenseAssociation $license): array
     {
         return app(OrganizationLicenseEntitlements::class)->features($license);
     }

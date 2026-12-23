@@ -9,8 +9,8 @@ use App\Models\OrganizationLicenseAssociation;
 use App\Models\User;
 use App\Services\ClientAppCredentialService;
 use App\Services\ClientAppResultPublisher;
-use App\Services\ClientWebhookUrlPolicy;
 use App\Services\ClientExamPackageService;
+use App\Services\ClientWebhookUrlPolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
@@ -350,7 +350,17 @@ class ClientExamPackageTest extends TestCase
             'provider' => 'kernelbridge',
             'product_code' => 'ALIGNEX',
             'status' => 'active',
-            'entitlements' => [],
+            'entitlements' => [
+                'alignex.limit.max_exams' => 'unlimited',
+                'alignex.limit.max_exam_candidate' => 'unlimited',
+                'alignex.limit.max_banks' => 'unlimited',
+                'alignex.limit.max_bank_questions' => 'unlimited',
+                'alignex.limit.max_subjects' => 'unlimited',
+                'alignex.limit.max_courses' => 'unlimited',
+                'alignex.limit.max_department' => 'unlimited',
+                'alignex.limit.max_facilitator' => 'unlimited',
+                'alignex.limit.max_teachers' => 'unlimited',
+            ],
         ]);
         $admin = User::factory()->create([
             'role' => User::ROLE_ORGANIZATION_ADMIN,

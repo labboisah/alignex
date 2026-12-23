@@ -8,6 +8,7 @@ use App\Models\Faculty;
 use App\Models\Institution;
 use App\Models\Programme;
 use App\Models\User;
+use App\Services\EntitlementLimitService;
 use App\Services\RecordDeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,7 +80,17 @@ class InstitutionStructureController extends Controller
 
         abort_unless($institution->faculties()->whereKey($data['faculty_id'])->exists(), 422);
 
-        $institution->departments()->create($data);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($institution, function () use ($limits, $institution, $data): void {
+            $limits->assertWithinOwnerLimit(
+                $institution,
+                'max_department',
+                $limits->countForOwner($institution, Department::class),
+                attribute: 'name',
+                resource: 'departments',
+            );
+            $institution->departments()->create($data);
+        });
 
         return back()->with('success', 'Department created.');
     }
@@ -194,7 +205,17 @@ class InstitutionStructureController extends Controller
             abort_unless($institution->programmes()->whereKey($data['programme_id'])->exists(), 422);
         }
 
-        $institution->courses()->create($data);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($institution, function () use ($limits, $institution, $data): void {
+            $limits->assertWithinOwnerLimit(
+                $institution,
+                'max_courses',
+                $limits->countForOwner($institution, Course::class),
+                attribute: 'name',
+                resource: 'courses',
+            );
+            $institution->courses()->create($data);
+        });
 
         return back()->with('success', 'Course created.');
     }
@@ -270,7 +291,17 @@ class InstitutionStructureController extends Controller
 
         $data = $request->validate($this->lecturerRules());
 
-        DB::transaction(function () use ($institution, $department, $data): void {
+        $limits = app(EntitlementLimitService::class);
+        DB::transaction(function () use ($institution, $department, $data, $limits): void {
+            $limits->lockOwner($institution);
+            $limits->assertWithinOwnerLimit(
+                $institution,
+                'max_facilitator',
+                $limits->countForOwner($institution, User::class, fn ($query) => $query->where('role', User::ROLE_FACILITATOR)),
+                attribute: 'email',
+                resource: 'facilitators',
+            );
+
             $lecturer = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],

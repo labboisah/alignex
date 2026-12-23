@@ -19,7 +19,7 @@ return [
     'academy_organization_id' => env('KERNELBRIDGE_ACADEMY_ORGANIZATION_ID'),
 
     // Entitlement keys the Platform understands.
-    'installation_limit_key' => 'max_server_installations',
+    'installation_limit_key' => 'alignex.limit.max_server',
     'feature_aliases' => [
         'sms_enabled' => 'sms_notifications',
         'delivery_online' => 'online_delivery',

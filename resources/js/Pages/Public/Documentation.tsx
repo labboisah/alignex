@@ -288,6 +288,7 @@ function Hero() {
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <Button asChild><a href="#roles">Browse Role Guides <ArrowRight className="h-4 w-4" /></a></Button>
+                        <Button asChild variant="secondary"><Link href="/documentation/client-integration">Client Website Integration Guide</Link></Button>
                         <Button asChild variant="secondary"><Link href="/autoboot-readiness">Autoboot Readiness Guide</Link></Button>
                         <Button asChild variant="secondary"><a href="#videos">Video Placement Plan</a></Button>
                         <Button asChild variant="secondary"><Link href="/candidate-result">Candidate Result</Link></Button>

@@ -48,19 +48,21 @@ class ExamSessionController extends Controller
             ]);
         }
 
-        $session = $exam->sessions()->create([
-            'name' => trim($data['name']),
-            'status' => ExamSession::STATUS_PENDING,
-            'starts_at' => $data['starts_at'] ?? $exam->starts_at,
-            'ends_at' => $data['ends_at'] ?? $exam->ends_at,
-            'capacity' => $data['capacity'] ?? null,
-            'settings' => [
-                'batch_mode' => 'manual',
-                'source' => 'exam-management',
-            ],
-        ]);
+        DB::transaction(function () use ($exam, $data, $candidateIds, $assignmentService): void {
+            $session = $exam->sessions()->create([
+                'name' => trim($data['name']),
+                'status' => ExamSession::STATUS_PENDING,
+                'starts_at' => $data['starts_at'] ?? $exam->starts_at,
+                'ends_at' => $data['ends_at'] ?? $exam->ends_at,
+                'capacity' => $data['capacity'] ?? null,
+                'settings' => [
+                    'batch_mode' => 'manual',
+                    'source' => 'exam-management',
+                ],
+            ]);
 
-        $assignmentService->syncCandidates($session, $candidateIds);
+            $assignmentService->syncCandidates($session, $candidateIds);
+        });
 
         return back()->with('success', 'Exam batch created successfully.');
     }
@@ -78,39 +80,41 @@ class ExamSessionController extends Controller
             'capacity' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $examSession->fill([
-            'name' => $data['name'] ?? $examSession->name,
-            'starts_at' => $data['starts_at'] ?? $examSession->starts_at,
-            'ends_at' => $data['ends_at'] ?? $examSession->ends_at,
-            'capacity' => $data['capacity'] ?? $examSession->capacity,
-        ])->save();
+        DB::transaction(function () use ($exam, $examSession, $data, $assignmentService): void {
+            $examSession->fill([
+                'name' => $data['name'] ?? $examSession->name,
+                'starts_at' => $data['starts_at'] ?? $examSession->starts_at,
+                'ends_at' => $data['ends_at'] ?? $examSession->ends_at,
+                'capacity' => $data['capacity'] ?? $examSession->capacity,
+            ])->save();
 
-        if (array_key_exists('candidate_ids', $data)) {
-            $candidateIds = collect($data['candidate_ids'] ?? [])
-                ->filter(fn ($value) => filled($value))
-                ->map(fn ($value) => (string) $value)
-                ->unique()
-                ->values()
-                ->all();
+            if (array_key_exists('candidate_ids', $data)) {
+                $candidateIds = collect($data['candidate_ids'] ?? [])
+                    ->filter(fn ($value) => filled($value))
+                    ->map(fn ($value) => (string) $value)
+                    ->unique()
+                    ->values()
+                    ->all();
 
-            $conflictingCandidateIds = DB::table('exam_session_candidates')
-                ->where('exam_id', $exam->id)
-                ->where('exam_session_id', '!=', $examSession->id)
-                ->whereIn('candidate_id', $candidateIds)
-                ->pluck('candidate_id')
-                ->map(fn ($value) => (string) $value)
-                ->unique()
-                ->values()
-                ->all();
+                $conflictingCandidateIds = DB::table('exam_session_candidates')
+                    ->where('exam_id', $exam->id)
+                    ->where('exam_session_id', '!=', $examSession->id)
+                    ->whereIn('candidate_id', $candidateIds)
+                    ->pluck('candidate_id')
+                    ->map(fn ($value) => (string) $value)
+                    ->unique()
+                    ->values()
+                    ->all();
 
-            if ($conflictingCandidateIds !== []) {
-                throw ValidationException::withMessages([
-                    'candidate_ids' => 'The selected candidates are already assigned to another batch for this exam.',
-                ]);
+                if ($conflictingCandidateIds !== []) {
+                    throw ValidationException::withMessages([
+                        'candidate_ids' => 'The selected candidates are already assigned to another batch for this exam.',
+                    ]);
+                }
+
+                $assignmentService->syncCandidates($examSession, $candidateIds);
             }
-
-            $assignmentService->syncCandidates($examSession, $candidateIds);
-        }
+        });
 
         return back()->with('success', 'Exam batch updated successfully.');
     }

@@ -50,6 +50,7 @@ use Inertia\Inertia;
 
 Route::get('/', PublicWelcomeController::class)->name('home');
 Route::get('/documentation', fn () => Inertia::render('Public/Documentation'))->name('documentation.public');
+Route::get('/documentation/client-integration', fn () => Inertia::render('Public/ClientIntegrationGuide'))->name('documentation.client-integration');
 Route::get('/autoboot-readiness', fn () => Inertia::render('Public/AutobootReadiness'))->name('autoboot-readiness.public');
 Route::get('/autoboot-client/download', AutobootClientDownloadController::class)->name('autoboot-client.download');
 Route::get('/pricing', PublicPricingController::class)->name('pricing.public');

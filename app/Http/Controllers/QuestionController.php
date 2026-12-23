@@ -16,6 +16,7 @@ use App\Models\Subject;
 use App\Models\Topic;
 use App\Services\BulkQuestionStatusService;
 use App\Services\CurrentContextService;
+use App\Services\EntitlementLimitService;
 use App\Services\QuestionImportHierarchyService;
 use App\Services\RecordDeletionService;
 use Illuminate\Http\RedirectResponse;
@@ -72,6 +73,9 @@ class QuestionController extends Controller
         $topicId = $this->topicIdForQuestion($request, $data['topic_id'] ?? null, $subjectId);
 
         $question = DB::transaction(function () use ($request, $data, $subjectId, $topicId): Question {
+            $limits = app(EntitlementLimitService::class);
+            $questionBank = QuestionBank::query()->lockForUpdate()->findOrFail($data['question_bank_id']);
+            $limits->assertQuestionBankQuestionCount($questionBank, $questionBank->questions()->count());
             $imagePath = $request->file('image')?->store('question-images', 'public');
 
             $question = Question::create([
@@ -198,6 +202,10 @@ class QuestionController extends Controller
         }
 
         DB::transaction(function () use ($request, $rows, $questionBank, $subjectId, $topicId, &$created): void {
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockQuestionBank($questionBank);
+            $limits->assertQuestionBankQuestionCount($questionBank, $questionBank->questions()->count(), count($rows));
+
             foreach ($rows as $index => $row) {
                 $correctAnswer = strtoupper(trim($row['correct_answer'] ?? ''));
 

@@ -10,6 +10,7 @@ use App\Models\ExamCenterAssignment;
 use App\Models\Organization;
 use App\Models\QuestionBank;
 use App\Models\Subject;
+use App\Services\EntitlementLimitService;
 use App\Support\ReferenceCode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -188,6 +189,7 @@ class CbtCenterController extends Controller
 
                     if (isset($seen[$registration])) {
                         $duplicates[] = ['row' => $line, 'registration_number' => $registration, 'reason' => 'Duplicate in uploaded file.'];
+
                         continue;
                     }
 
@@ -195,6 +197,7 @@ class CbtCenterController extends Controller
 
                     if (Candidate::query()->where('cbt_center_id', $cbtCenter->id)->where('candidate_number', $registration)->exists()) {
                         $duplicates[] = ['row' => $line, 'registration_number' => $registration, 'reason' => 'Candidate already exists in this center.'];
+
                         continue;
                     }
 
@@ -259,18 +262,29 @@ class CbtCenterController extends Controller
             ? strtoupper($data['code'])
             : ReferenceCode::unique($data['name'], QuestionBank::query()->where('cbt_center_id', $cbtCenter->id));
 
-        QuestionBank::query()->create([
-            'owner_type' => Exam::OWNER_CBT_CENTER,
-            'owner_id' => $cbtCenter->id,
-            'organization_id' => $cbtCenter->organization_id,
-            'cbt_center_id' => $cbtCenter->id,
-            'subject_id' => $data['subject_id'],
-            'created_by' => $request->user()->id,
-            'name' => $data['name'],
-            'code' => $data['code'],
-            'description' => $data['description'] ?? null,
-            'status' => $data['status'],
-        ]);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($cbtCenter, function () use ($limits, $request, $cbtCenter, $data): void {
+            $limits->assertWithinOwnerLimit(
+                $cbtCenter,
+                'max_banks',
+                $limits->countForOwner($cbtCenter, QuestionBank::class),
+                attribute: 'name',
+                resource: 'question banks',
+            );
+
+            QuestionBank::query()->create([
+                'owner_type' => Exam::OWNER_CBT_CENTER,
+                'owner_id' => $cbtCenter->id,
+                'organization_id' => $cbtCenter->organization_id,
+                'cbt_center_id' => $cbtCenter->id,
+                'subject_id' => $data['subject_id'],
+                'created_by' => $request->user()->id,
+                'name' => $data['name'],
+                'code' => $data['code'],
+                'description' => $data['description'] ?? null,
+                'status' => $data['status'],
+            ]);
+        });
 
         return back()->with('success', 'Question bank created.');
     }

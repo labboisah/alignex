@@ -4,8 +4,8 @@ namespace App\Services\Licensing;
 
 use App\Models\Organization;
 use App\Models\OrganizationLicenseAssociation;
-use Illuminate\Database\Eloquent\Model;
 use App\Support\PlanFeatures;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Reads effective features and limits from the KernelBridge license projection.
@@ -18,19 +18,26 @@ class OrganizationLicenseEntitlements
             return null;
         }
 
-        return OrganizationLicenseAssociation::query()
+        $license = OrganizationLicenseAssociation::query()
             ->where('provider', 'kernelbridge')
-            ->where(function ($query) use ($owner): void {
-                $query->where(function ($ownerQuery) use ($owner): void {
-                    $ownerQuery->where('license_owner_type', $owner->getMorphClass())
-                        ->where('license_owner_id', $owner->getKey());
-                });
-
-                if ($owner instanceof Organization) {
-                    $query->orWhere('organization_id', $owner->getKey());
-                }
-            })
+            ->where('license_owner_type', $owner->getMorphClass())
+            ->where('license_owner_id', $owner->getKey())
             ->first();
+
+        if ($license) {
+            return $license;
+        }
+
+        $organizationId = $owner instanceof Organization
+            ? $owner->getKey()
+            : $owner->getAttribute('organization_id');
+
+        return $organizationId
+            ? OrganizationLicenseAssociation::query()
+                ->where('provider', 'kernelbridge')
+                ->where('organization_id', $organizationId)
+                ->first()
+            : null;
     }
 
     public function isLicensed(?Model $owner): bool
@@ -51,14 +58,19 @@ class OrganizationLicenseEntitlements
         $active = $license->isActive();
         $entitlements = (array) $license->entitlements;
         $aliases = (array) config('kernelbridge.feature_aliases', []);
+        $catalogCapabilities = (array) config('entitlement_framework.feature_capabilities', []);
 
         return collect(PlanFeatures::labels())
-            ->map(function (string $label, string $key) use ($active, $entitlements, $aliases): bool {
+            ->map(function (string $label, string $key) use ($active, $entitlements, $aliases, $catalogCapabilities): bool {
                 if (! $active) {
                     return false;
                 }
 
                 $value = $entitlements[$key] ?? null;
+
+                if ($value === null && is_string($catalogCapabilities[$key] ?? null)) {
+                    $value = $entitlements[$catalogCapabilities[$key]] ?? null;
+                }
 
                 if ($value === null) {
                     $alias = array_search($key, $aliases, true);
@@ -70,7 +82,9 @@ class OrganizationLicenseEntitlements
                 }
 
                 if ($value === null && $key === 'offline_activation') {
-                    $limit = $entitlements['max_server_installations'] ?? null;
+                    $limitKey = (string) config('kernelbridge.installation_limit_key', 'max_server_installations');
+                    $limit = $entitlements[$limitKey] ?? $entitlements['max_server_installations'] ?? null;
+
                     return $limit === 'unlimited' || (is_numeric($limit) && (float) $limit > 0);
                 }
 
@@ -81,7 +95,45 @@ class OrganizationLicenseEntitlements
 
     public function limit(OrganizationLicenseAssociation $license, string $key): int|float|null
     {
-        $value = data_get((array) $license->entitlements, $key);
+        $entitlements = (array) $license->entitlements;
+        $catalogKey = 'alignex.limit.'.ltrim($key, '.');
+        $keys = [$catalogKey, $key];
+
+        if ($key === 'max_server' || $key === (string) config('kernelbridge.installation_limit_key', 'max_server_installations')) {
+            $keys[] = (string) config('kernelbridge.installation_limit_key', 'max_server_installations');
+            $keys[] = 'alignex.limit.max_server';
+            $keys[] = 'max_server_installations';
+        }
+
+        $value = null;
+        foreach (array_unique($keys) as $entitlementKey) {
+            if (array_key_exists($entitlementKey, $entitlements)) {
+                $value = $entitlements[$entitlementKey];
+                break;
+            }
+        }
+
+        if ($value === null) {
+            foreach (array_unique($keys) as $entitlementKey) {
+                $value = data_get($entitlements, $entitlementKey);
+
+                if ($value !== null) {
+                    break;
+                }
+            }
+        }
+
+        if (is_array($value)) {
+            if (array_key_exists('enabled', $value) && ! filter_var($value['enabled'], FILTER_VALIDATE_BOOLEAN)) {
+                return 0;
+            }
+
+            $value = $value['limit'] ?? null;
+        }
+
+        if ($value === false) {
+            return 0;
+        }
 
         if ($value === 'unlimited') {
             return INF;
@@ -92,7 +144,11 @@ class OrganizationLicenseEntitlements
 
     public function installationLimit(OrganizationLicenseAssociation $license): int|float
     {
-        $limit = $this->limit($license, (string) config('kernelbridge.installation_limit_key', 'max_server_installations'));
+        $limitKey = (string) config('kernelbridge.installation_limit_key', 'max_server_installations');
+        $limit = $this->limit($license, $limitKey);
+        if ($limit === null && $limitKey !== 'max_server_installations') {
+            $limit = $this->limit($license, 'max_server_installations');
+        }
 
         return $limit === null ? 1 : $limit;
     }

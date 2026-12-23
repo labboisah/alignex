@@ -8,6 +8,7 @@ use App\Models\Exam;
 use App\Models\ExamType;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\EntitlementLimitService;
 use App\Services\ExamParticipantAssignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -115,8 +116,22 @@ final class KernelBridgeAcademySyncController extends Controller
         }
 
         $exam = DB::transaction(function () use ($organization, $examType, $creatorId, $examData) {
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockOwner($organization);
+            $examCode = strtoupper($examData['code']);
+
+            if (! Exam::query()->where('code', $examCode)->exists()) {
+                $limits->assertWithinOwnerLimit(
+                    $organization,
+                    'max_exams',
+                    $limits->countForOwner($organization, Exam::class),
+                    attribute: 'exam',
+                    resource: 'exams',
+                );
+            }
+
             $exam = Exam::query()->updateOrCreate(
-                ['code' => strtoupper($examData['code'])],
+                ['code' => $examCode],
                 [
                     'organization_id' => $organization->id,
                     'owner_type' => Exam::OWNER_ORGANIZATION,

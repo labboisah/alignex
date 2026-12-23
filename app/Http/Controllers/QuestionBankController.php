@@ -15,6 +15,8 @@ use App\Models\QuestionBank;
 use App\Models\School;
 use App\Models\Subject;
 use App\Services\CurrentContextService;
+use App\Services\EntitlementLimitService;
+use App\Services\QuestionImportHierarchyService;
 use App\Services\RecordDeletionService;
 use App\Support\ReferenceCode;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +45,7 @@ class QuestionBankController extends Controller
         }
 
         return Inertia::render('QuestionBanks/Index', [
-            ...app(\App\Services\QuestionImportHierarchyService::class)->options($request->user()),
+            ...app(QuestionImportHierarchyService::class)->options($request->user()),
             'filterSubjects' => $filterSubjects->orderBy('name')->get(['id', 'name']),
             'questionBanks' => QuestionBankResource::collection(
                 $this->scopedQuestionBanks($request)
@@ -82,7 +84,7 @@ class QuestionBankController extends Controller
         $data['code'] = $this->referenceCode($data['code'] ?? null, $data['name'], $tenant);
         $this->ensureUniqueCode($data['code'], $tenant);
 
-        QuestionBank::create([
+        $this->createQuestionBankWithinLimit($request, [
             ...$data,
             ...$tenant,
             'created_by' => $request->user()->id,
@@ -183,7 +185,7 @@ class QuestionBankController extends Controller
                 validator($data, StoreQuestionBankRequest::createFrom($request)->rules())->validate();
                 $this->ensureUniqueCode($data['code'], $tenant, null, $index + 2);
 
-                QuestionBank::create($data);
+                $this->createQuestionBankWithinLimit($request, $data);
                 $created++;
             }
         });
@@ -380,7 +382,7 @@ class QuestionBankController extends Controller
         $data['code'] = $this->referenceCode($data['code'] ?? null, $data['name'], $tenant);
         $this->ensureUniqueCode($data['code'], $tenant);
 
-        QuestionBank::create([
+        $this->createQuestionBankWithinLimit($request, [
             ...$data,
             ...$tenant,
             'subject_id' => null,
@@ -404,6 +406,39 @@ class QuestionBankController extends Controller
         ]);
 
         return redirect()->route('question-bank.index')->with('success', 'Question bank updated.');
+    }
+
+    private function createQuestionBankWithinLimit(Request $request, array $attributes): QuestionBank
+    {
+        $user = $request->user();
+        $limits = app(EntitlementLimitService::class);
+        $owner = $limits->ownerForAttributes($attributes);
+
+        if ($owner) {
+            return $limits->withinOwnerScope($owner, function () use ($limits, $owner, $attributes): QuestionBank {
+                $limits->assertWithinOwnerLimit(
+                    $owner,
+                    'max_banks',
+                    $limits->countForOwner($owner, QuestionBank::class),
+                    attribute: 'name',
+                    resource: 'question banks',
+                );
+
+                return QuestionBank::create($attributes);
+            });
+        }
+
+        return $limits->withinUserScope($user, function () use ($limits, $user, $attributes): QuestionBank {
+            $limits->assertWithinLimit(
+                $user,
+                'max_banks',
+                $limits->countForUserScope($user, QuestionBank::class),
+                attribute: 'name',
+                resource: 'question banks',
+            );
+
+            return QuestionBank::create($attributes);
+        });
     }
 
     private function authorizedInstitutionCourse(Request $request, int|string $courseId): Course

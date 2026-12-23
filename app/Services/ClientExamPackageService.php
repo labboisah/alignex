@@ -106,6 +106,46 @@ class ClientExamPackageService
             ]);
         }
 
+        $limits = app(EntitlementLimitService::class);
+        $limits->lockOwner($organization);
+        $limits->assertWithinOwnerLimit(
+            $organization,
+            'max_exams',
+            $limits->countForOwner($organization, Exam::class),
+            attribute: 'exam',
+            resource: 'exams',
+        );
+        $limits->assertWithinOwnerLimit(
+            $organization,
+            'max_banks',
+            $limits->countForOwner($organization, QuestionBank::class),
+            attribute: 'package_id',
+            resource: 'question banks',
+        );
+        $limits->assertWithinOwnerLimit(
+            $organization,
+            'max_subjects',
+            $limits->countForOwner($organization, Subject::class),
+            attribute: 'package_id',
+            resource: 'subjects',
+        );
+        $limits->assertWithinOwnerLimit(
+            $organization,
+            'max_exam_candidate',
+            0,
+            count($payload['candidates']),
+            'candidates',
+            'candidates per exam',
+        );
+        $limits->assertWithinOwnerLimit(
+            $organization,
+            'max_bank_questions',
+            0,
+            count($payload['questions']),
+            'questions',
+            'questions in this question bank',
+        );
+
         $previousPackages = ClientExamPackage::query()
             ->where('client_app_integration_id', $integration->id)
             ->where('package_id', $payload['package_id'])

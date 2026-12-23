@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\UpdateProfessionalStructureRequest;
 use App\Http\Requests\ImportQuestionsRequest;
+use App\Http\Requests\UpdateProfessionalStructureRequest;
 use App\Models\Candidate;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -17,6 +17,7 @@ use App\Models\QuestionBank;
 use App\Models\Subject;
 use App\Models\TrainingBatch;
 use App\Models\User;
+use App\Services\EntitlementLimitService;
 use App\Services\QuestionImportHierarchyService;
 use App\Services\RecordDeletionService;
 use App\Support\ReferenceCode;
@@ -169,7 +170,17 @@ class ProfessionalSchoolController extends Controller
         abort_unless($professionalSchool->programmes()->whereKey($data['programme_id'])->exists(), 422);
         $data['code'] = $this->referenceCode($data['code'] ?? null, $data['name'], Course::query()->where('professional_school_id', $professionalSchool->id));
 
-        $professionalSchool->courses()->create($data);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($professionalSchool, function () use ($limits, $professionalSchool, $data): void {
+            $limits->assertWithinOwnerLimit(
+                $professionalSchool,
+                'max_courses',
+                $limits->countForOwner($professionalSchool, Course::class),
+                attribute: 'name',
+                resource: 'courses',
+            );
+            $professionalSchool->courses()->create($data);
+        });
 
         return back()->with('success', 'Course created.');
     }
@@ -404,8 +415,18 @@ class ProfessionalSchoolController extends Controller
     {
         $this->authorizeRecord($request->user(), $professionalSchool, update: true);
         $data = $request->validate($this->facilitatorRules());
+        $limits = app(EntitlementLimitService::class);
 
-        DB::transaction(function () use ($professionalSchool, $data): void {
+        DB::transaction(function () use ($professionalSchool, $data, $limits): void {
+            $limits->lockOwner($professionalSchool);
+            $limits->assertWithinOwnerLimit(
+                $professionalSchool,
+                'max_facilitator',
+                $limits->countForOwner($professionalSchool, User::class, fn ($query) => $query->where('role', User::ROLE_FACILITATOR)),
+                attribute: 'email',
+                resource: 'facilitators',
+            );
+
             $facilitator = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -518,18 +539,49 @@ class ProfessionalSchoolController extends Controller
         abort_unless(! filled($data['subject_id'] ?? null) || Subject::query()->whereKey($data['subject_id'])->where('professional_school_id', $professionalSchool->id)->exists(), 422);
         $this->authorizeFacilitatorCourseModule($request->user(), $data['course_id'], $data['module_id']);
 
-        if (! filled($data['subject_id'] ?? null)) {
-            $module = $professionalSchool->modules()->with('course:id,name,code')->whereKey($data['module_id'])->firstOrFail();
-            $data['subject_id'] = $this->subjectForProfessionalModule($professionalSchool, $module)->id;
-        }
         $data['code'] = $this->referenceCode($data['code'] ?? null, $data['name'], QuestionBank::query()->where('professional_school_id', $professionalSchool->id));
 
-        $professionalSchool->questionBanks()->create([
-            ...$data,
-            'owner_type' => Exam::OWNER_PROFESSIONAL_SCHOOL,
-            'owner_id' => $professionalSchool->id,
-            'created_by' => $request->user()->id,
-        ]);
+        $limits = app(EntitlementLimitService::class);
+        $limits->withinOwnerScope($professionalSchool, function () use ($request, $limits, $professionalSchool, $data): void {
+            $subjectId = $data['subject_id'] ?? null;
+
+            if (! filled($subjectId)) {
+                $module = $professionalSchool->modules()->with('course:id,name,code')->whereKey($data['module_id'])->firstOrFail();
+                $code = strtoupper($module->code ?: str($module->name)->slug('-')->limit(40, '')->toString());
+                $subjectExists = Subject::query()
+                    ->where('professional_school_id', $professionalSchool->id)
+                    ->where('code', $code)
+                    ->exists();
+
+                if (! $subjectExists) {
+                    $limits->assertWithinOwnerLimit(
+                        $professionalSchool,
+                        'max_subjects',
+                        $limits->countForOwner($professionalSchool, Subject::class),
+                        attribute: 'subject_id',
+                        resource: 'subjects',
+                    );
+                }
+
+                $subjectId = $this->subjectForProfessionalModule($professionalSchool, $module)->id;
+            }
+
+            $limits->assertWithinOwnerLimit(
+                $professionalSchool,
+                'max_banks',
+                $limits->countForOwner($professionalSchool, QuestionBank::class),
+                attribute: 'name',
+                resource: 'question banks',
+            );
+
+            $professionalSchool->questionBanks()->create([
+                ...$data,
+                'subject_id' => $subjectId,
+                'owner_type' => Exam::OWNER_PROFESSIONAL_SCHOOL,
+                'owner_id' => $professionalSchool->id,
+                'created_by' => $request->user()->id,
+            ]);
+        });
 
         return back()->with('success', 'Question bank created.');
     }
@@ -611,6 +663,9 @@ class ProfessionalSchoolController extends Controller
         $failed = [];
 
         DB::transaction(function () use ($request, $questionBank, &$created, &$failed): void {
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockQuestionBank($questionBank);
+
             foreach ($this->csvRows($request->file('file')->getRealPath()) as $index => $row) {
                 $line = $index + 2;
                 $correctAnswer = strtoupper(trim((string) ($row['correct_answer'] ?? '')));
@@ -645,6 +700,8 @@ class ProfessionalSchoolController extends Controller
                             $validator->errors()->add('options', 'Choose exactly one correct answer.');
                         }
                     })->validate();
+
+                    $limits->assertQuestionBankQuestionCount($questionBank, $questionBank->questions()->count());
 
                     $question = Question::query()->create([
                         'question_bank_id' => $questionBank->id,

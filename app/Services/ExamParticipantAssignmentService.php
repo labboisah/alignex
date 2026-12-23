@@ -13,12 +13,15 @@ use Illuminate\Validation\ValidationException;
 class ExamParticipantAssignmentService
 {
     /**
-     * @param array<int, string> $candidateIds
+     * @param  array<int, string>  $candidateIds
      */
     public function syncCandidates(Exam $exam, array $candidateIds): Collection
     {
         return DB::transaction(function () use ($exam, $candidateIds): Collection {
             $candidateIds = collect($candidateIds)->filter()->unique()->values();
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockExamScope($exam);
+            $limits->assertExamParticipantCount($exam, $candidateIds->count());
             $this->ensureCandidatesBelongToExamScope($exam, $candidateIds);
 
             $exam->candidates()->sync(
@@ -40,12 +43,15 @@ class ExamParticipantAssignmentService
     }
 
     /**
-     * @param array<int, string|int> $studentIds
+     * @param  array<int, string|int>  $studentIds
      */
     public function syncStudents(Exam $exam, array $studentIds): Collection
     {
         return DB::transaction(function () use ($exam, $studentIds): Collection {
             $studentIds = collect($studentIds)->filter()->unique()->map(fn ($id) => (string) $id)->values();
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockExamScope($exam);
+            $limits->assertExamParticipantCount($exam, $studentIds->count());
             $this->ensureStudentsBelongToExamScope($exam, $studentIds);
             $this->removeMissingParticipants($exam, ExamParticipant::TYPE_STUDENT, $studentIds);
             $candidateIds = $this->candidateIdsForStudents($exam, $studentIds);
@@ -72,6 +78,7 @@ class ExamParticipantAssignmentService
 
         if (is_array($studentIds) && $studentIds !== []) {
             $this->syncStudents($exam, $studentIds);
+
             return;
         }
 

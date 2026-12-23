@@ -16,6 +16,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentGroup;
 use App\Services\CurrentContextService;
+use App\Services\EntitlementLimitService;
 use App\Services\ExamParticipantAssignmentService;
 use App\Services\RecordDeletionService;
 use Illuminate\Http\RedirectResponse;
@@ -260,6 +261,12 @@ class CandidateController extends Controller
         $candidateIds = $this->scopedCandidates($request)->whereIn('id', $data['candidate_ids'])->pluck('id');
 
         DB::transaction(function () use ($exam, $candidateIds): void {
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockExamScope($exam);
+            $existingCount = $exam->candidates()->count();
+            $alreadyAssignedCount = $exam->candidates()->whereIn('candidates.id', $candidateIds)->count();
+            $limits->assertExamParticipantCount($exam, $existingCount + $candidateIds->count() - $alreadyAssignedCount);
+
             foreach ($candidateIds as $candidateId) {
                 $exam->candidates()->syncWithoutDetaching([
                     $candidateId => ['status' => 'assigned'],

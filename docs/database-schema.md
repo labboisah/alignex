@@ -69,7 +69,7 @@ The initial language-neutral client integration is implemented by additive migra
 - `client_app_result_deliveries`: durable callback outbox, immutable payload/destination snapshot, retry scheduling, and delivery receipt.
 - `client_app_integration_events`: audit trail for credential, package, launch, and result-delivery actions.
 
-The package and API behavior are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md). These tables store AlignEx delivery data; they do not impose a schema or package dependency on the client's application. Offline Center Server fetching and result synchronization are not yet implemented.
+The package and API behavior are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md), with implementation steps and request examples in the [Client Website Integration Developer Guide](client-integration-developer-guide.md). These tables store AlignEx delivery data; they do not impose a schema or package dependency on the client's application. Offline Center Server fetching and result synchronization are not yet implemented.
 
 ## users
 

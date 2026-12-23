@@ -29,7 +29,9 @@ use App\Services\AdaptivePilotService;
 use App\Services\AdaptivePreparationService;
 use App\Services\AdaptiveRolloutService;
 use App\Services\CurrentContextService;
+use App\Services\EntitlementLimitService;
 use App\Services\ExamParticipantAssignmentService;
+use App\Services\ExamReadinessService;
 use App\Services\ExamStatusService;
 use App\Services\RecordDeletionService;
 use App\Support\ExamOwnershipRules;
@@ -102,7 +104,7 @@ class ExamController extends Controller
                 ])->values()->all(),
             ])->values()->all(),
             'adaptive_notice' => app(AdaptiveRolloutService::class)->isAdaptive($exam) ? 'Candidates begin at Level 1 and can improve weaker areas in further levels, according to your settings.' : null,
-            'readiness' => app(\App\Services\ExamReadinessService::class)->inspect($exam),
+            'readiness' => app(ExamReadinessService::class)->inspect($exam),
             'supervisors' => $this->supervisorRows($exam),
             'supervisorOptions' => $this->supervisorOptions($request->user(), $exam),
             'can' => [
@@ -314,6 +316,21 @@ class ExamController extends Controller
         if (($tenant['exam_owner_type'] ?? null) === Exam::OWNER_INSTITUTION) {
             $tenant = $this->tenantForInstitutionCourse($request, $tenant, $data);
         }
+        if (! $exam) {
+            $limits = app(EntitlementLimitService::class);
+            $owner = $limits->ownerForAttributes($tenant);
+
+            if ($owner) {
+                $limits->lockOwner($owner);
+                $limits->assertWithinOwnerLimit(
+                    $owner,
+                    'max_exams',
+                    $limits->countForOwner($owner, Exam::class),
+                    attribute: 'exam',
+                    resource: 'exams',
+                );
+            }
+        }
         $examType = $this->examTypeFor($data['exam_type']);
         $examCategory = $data['exam_category'] ?? $this->categoryForLegacyType($data['exam_type'], $tenant['exam_owner_type']);
         $examMode = $data['exam_mode'] ?? $data['mode'];
@@ -471,7 +488,7 @@ class ExamController extends Controller
         }
 
         if (in_array($exam->status, [Exam::STATUS_SCHEDULED, Exam::STATUS_ACTIVE], true)) {
-            app(\App\Services\ExamReadinessService::class)->ensureReady($exam->fresh());
+            app(ExamReadinessService::class)->ensureReady($exam->fresh());
             if ($previousStatus !== $exam->status) {
                 $exam->auditLogs()->create([
                     'actor_user_id' => $request->user()->id, 'actor_type' => 'user',
@@ -1324,9 +1341,7 @@ class ExamController extends Controller
             throw ValidationException::withMessages(['candidate_ids' => 'Choose candidates within this CBT center.']);
         }
 
-        $exam->candidates()->sync(
-            collect($allowed)->mapWithKeys(fn (string $id) => [$id => ['status' => 'assigned']])->all()
-        );
+        app(ExamParticipantAssignmentService::class)->syncCandidates($exam, $allowed);
     }
 
     private function ownerTypeFor(array $tenant): ?string

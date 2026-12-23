@@ -12,6 +12,7 @@ use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Subject;
 use App\Services\CurrentContextService;
+use App\Services\EntitlementLimitService;
 use App\Services\RecordDeletionService;
 use App\Support\ReferenceCode;
 use Illuminate\Http\RedirectResponse;
@@ -61,7 +62,7 @@ class SubjectController extends Controller
         $data['code'] = $this->referenceCode($data['code'] ?? null, $data['name'], $tenant);
         $this->ensureUniqueCode($data['code'], $tenant);
 
-        Subject::create([
+        $this->createSubjectWithinLimit($request, [
             ...$data,
             ...$tenant,
         ]);
@@ -148,8 +149,7 @@ class SubjectController extends Controller
 
                 $tenant = $this->tenantFor($request, $data, $index + 2);
                 $this->ensureUniqueCode($data['code'], $tenant, null, $index + 2);
-
-                Subject::create([
+                $this->createSubjectWithinLimit($request, [
                     'name' => $data['name'],
                     'code' => $data['code'],
                     'description' => $data['description'],
@@ -161,6 +161,40 @@ class SubjectController extends Controller
         });
 
         return back()->with('success', "{$created} subjects imported.");
+    }
+
+    private function createSubjectWithinLimit(Request $request, array $attributes): Subject
+    {
+        $limits = app(EntitlementLimitService::class);
+        $owner = $limits->ownerForAttributes($attributes);
+
+        if ($owner) {
+            return $limits->withinOwnerScope($owner, function () use ($limits, $owner, $attributes): Subject {
+                $limits->assertWithinOwnerLimit(
+                    $owner,
+                    'max_subjects',
+                    $limits->countForOwner($owner, Subject::class),
+                    attribute: 'name',
+                    resource: 'subjects',
+                );
+
+                return Subject::create($attributes);
+            });
+        }
+
+        $user = $request->user();
+
+        return $limits->withinUserScope($user, function () use ($limits, $user, $attributes): Subject {
+            $limits->assertWithinLimit(
+                $user,
+                'max_subjects',
+                $limits->countForUserScope($user, Subject::class),
+                attribute: 'name',
+                resource: 'subjects',
+            );
+
+            return Subject::create($attributes);
+        });
     }
 
     private function scopedSubjects(Request $request)
