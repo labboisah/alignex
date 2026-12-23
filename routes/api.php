@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AdaptiveCandidateController;
 use App\Http\Controllers\Api\AdaptiveOfflinePilotController;
 use App\Http\Controllers\Api\CandidateExamController;
+use App\Http\Controllers\Api\ClientAppIntegrationController;
+use App\Http\Controllers\Api\ClientExamPackageController;
 use App\Http\Controllers\Api\KernelBridgeAcademyPackageController;
 use App\Http\Controllers\Api\KernelBridgeAcademySyncController;
 use App\Http\Controllers\Api\KernelBridgeWebhookController;
@@ -34,6 +36,14 @@ Route::post('/certificates/verify', [ProfessionalExamController::class, 'verify'
 Route::post('/offline/activate', [OfflineServerActivationController::class, 'store']);
 Route::post('/offline/verify', [OfflineServerVerificationController::class, 'store']);
 Route::post('/webhooks/kernelbridge', KernelBridgeWebhookController::class)->middleware('throttle:120,1');
+Route::middleware(['client.integration', 'client.integration.throttle:120'])->prefix('integrations/v1')->group(function (): void {
+    Route::get('/me', [ClientAppIntegrationController::class, 'show']);
+    Route::post('/exam-packages', [ClientExamPackageController::class, 'store'])
+        ->middleware(['client.package.size', 'client.integration.throttle:10']);
+    Route::get('/exam-packages/{packageId}/{revision}', [ClientExamPackageController::class, 'status'])
+        ->whereNumber('revision');
+    Route::post('/candidate-launches', [ClientExamPackageController::class, 'launch']);
+});
 Route::post('/integrations/kernelbridge/candidates', [KernelBridgeAcademySyncController::class, 'candidate'])->middleware('throttle:120,1');
 Route::post('/integrations/kernelbridge/exams', [KernelBridgeAcademySyncController::class, 'exam'])->middleware('throttle:120,1');
 Route::post('/integrations/kernelbridge/packages', [KernelBridgeAcademyPackageController::class, 'store'])->middleware('throttle:120,1');

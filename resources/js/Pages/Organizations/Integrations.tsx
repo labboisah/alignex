@@ -1,0 +1,292 @@
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { KeyRound, Plus, RotateCw, ShieldOff } from 'lucide-react';
+import { type FormEvent } from 'react';
+import { AlertBanner } from '@/Components/Platform/AlertBanner';
+import { PageHeader } from '@/Components/Platform/PageHeader';
+import { PortalAppShell, StatusBadge } from '@/Components/Platform';
+import { Button } from '@/Components/ui/button';
+
+type Integration = {
+    id: number;
+    name: string;
+    platform: string | null;
+    result_webhook_url: string;
+    client_id: string;
+    token_prefix: string;
+    scopes: string[];
+    status: 'active' | 'revoked';
+    last_used_at: string | null;
+    revoked_at: string | null;
+    created_at: string;
+};
+
+type Credentials = {
+    name: string;
+    client_id: string;
+    token: string;
+    webhook_secret: string;
+};
+
+type ResultDelivery = {
+    id: number;
+    client_app_integration_id: number;
+    attempt_id: string;
+    event_id: string;
+    attempts: number;
+    available_at: string;
+    delivered_at: string | null;
+    last_error: string | null;
+    created_at: string;
+};
+
+type Props = {
+    organization: { id: number; name: string };
+    integrations: Integration[];
+    deliveries: ResultDelivery[];
+    canManage: boolean;
+    client_integration_credentials?: Credentials | null;
+};
+
+export default function OrganizationIntegrations({ organization, integrations, deliveries, canManage }: Props) {
+    const { client_integration_credentials: credentials } = usePage<Props>().props;
+    const form = useForm({ name: '', platform: '', result_webhook_url: '' });
+
+    function createIntegration(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        form.post(`/organizations/${organization.id}/integrations`, {
+            preserveScroll: true,
+            onSuccess: () => form.reset(),
+        });
+    }
+
+    return (
+        <PortalAppShell title="Client App Integrations">
+            <Head title={`Client App Integrations - ${organization.name}`} />
+            <section className="mx-auto max-w-5xl">
+                <PageHeader
+                    eyebrow={organization.name}
+                    title="Client App Integrations"
+                    description="Register applications that publish exams to AlignEx. Credentials are shown only when created or rotated."
+                />
+
+                {credentials && (
+                    <div className="mb-6 space-y-3">
+                        <AlertBanner
+                            tone="warning"
+                            title="Copy this token now"
+                            message="The bearer token is stored as a hash and the webhook secret is encrypted. Neither will be shown again after you leave or refresh this page."
+                        />
+                        <div className="rounded-md border border-border bg-white p-5">
+                            <p className="text-sm font-semibold text-slateDark">{credentials.name}</p>
+                            <p className="mt-3 text-xs font-medium text-slate-500">Client ID</p>
+                            <code className="mt-1 block break-all rounded bg-slate-50 p-2 text-sm">{credentials.client_id}</code>
+                            <p className="mt-3 text-xs font-medium text-slate-500">Bearer token</p>
+                            <code className="mt-1 block break-all rounded bg-slate-50 p-2 text-sm">{credentials.token}</code>
+                            <p className="mt-3 text-xs font-medium text-slate-500">Result webhook signing secret</p>
+                            <code className="mt-1 block break-all rounded bg-slate-50 p-2 text-sm">{credentials.webhook_secret}</code>
+                        </div>
+                    </div>
+                )}
+
+                {canManage && (
+                    <form onSubmit={createIntegration} className="mb-6 rounded-md border border-border bg-white p-5 shadow-sm">
+                        <h2 className="flex items-center gap-2 text-base font-semibold text-slateDark">
+                            <Plus className="h-4 w-4 text-primary" />
+                            Register a client app
+                        </h2>
+                        <div className="mt-4 grid gap-4 md:grid-cols-2">
+                            <label className="text-sm font-medium text-slateDark">
+                                App name
+                                <input
+                                    value={form.data.name}
+                                    onChange={(event) => form.setData('name', event.target.value)}
+                                    maxLength={120}
+                                    required
+                                    className="mt-1 h-10 w-full rounded-md border border-border px-3 font-normal"
+                                    placeholder="e.g. Recruitment Portal"
+                                />
+                                {form.errors.name && <span className="mt-1 block text-xs text-danger">{form.errors.name}</span>}
+                            </label>
+                            <label className="text-sm font-medium text-slateDark">
+                                Application stack
+                                <select
+                                    value={form.data.platform}
+                                    onChange={(event) => form.setData('platform', event.target.value)}
+                                    className="mt-1 h-10 w-full rounded-md border border-border bg-white px-3 font-normal"
+                                >
+                                    <option value="">Select a stack (optional)</option>
+                                    <option value="php">PHP</option>
+                                    <option value="java">Java</option>
+                                    <option value="python">Python</option>
+                                    <option value="go">Go</option>
+                                    <option value="rust">Rust</option>
+                                    <option value="other">Other</option>
+                                </select>
+                                {form.errors.platform && <span className="mt-1 block text-xs text-danger">{form.errors.platform}</span>}
+                            </label>
+                            <label className="text-sm font-medium text-slateDark md:col-span-2">
+                                Result webhook URL
+                                <input
+                                    type="url"
+                                    value={form.data.result_webhook_url}
+                                    onChange={(event) => form.setData('result_webhook_url', event.target.value)}
+                                    required
+                                    className="mt-1 h-10 w-full rounded-md border border-border px-3 font-normal"
+                                    placeholder="https://client.example.com/webhooks/alignex/results"
+                                />
+                                {form.errors.result_webhook_url && <span className="mt-1 block text-xs text-danger">{form.errors.result_webhook_url}</span>}
+                            </label>
+                        </div>
+                        <Button type="submit" disabled={form.processing} className="mt-4">
+                            <KeyRound className="h-4 w-4" />
+                            {form.processing ? 'Creating...' : 'Create credentials'}
+                        </Button>
+                    </form>
+                )}
+
+                <div className="rounded-md border border-border bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-semibold text-slateDark">Registered apps</h2>
+                    {integrations.length === 0 ? (
+                        <div className="mt-4 rounded-md border border-dashed border-border p-6 text-sm text-slate-500">
+                            No client apps are registered yet.
+                        </div>
+                    ) : (
+                        <div className="mt-4 space-y-3">
+                            {integrations.map((integration) => (
+                                <article key={integration.id} className="rounded-md border border-border p-4">
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h3 className="font-semibold text-slateDark">{integration.name}</h3>
+                                                <StatusBadge
+                                                    label={integration.status}
+                                                    tone={integration.status === 'active' ? 'success' : 'neutral'}
+                                                />
+                                                {integration.platform && (
+                                                    <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600">
+                                                        {integration.platform}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="mt-2 text-xs text-slate-500">Client ID</p>
+                                            <code className="break-all text-sm">{integration.client_id}</code>
+                                            <p className="mt-2 text-xs text-slate-500">
+                                                Token prefix: {integration.token_prefix}... · Last used:{' '}
+                                                {integration.last_used_at ? new Date(integration.last_used_at).toLocaleString() : 'Never'}
+                                            </p>
+                                            <p className="mt-1 text-xs text-slate-500">
+                                                Scopes: {integration.scopes.join(', ')}
+                                            </p>
+                                            {canManage && <form
+                                                className="mt-3 flex flex-col gap-2 sm:flex-row"
+                                                onSubmit={(event) => {
+                                                    event.preventDefault();
+                                                    const formData = new FormData(event.currentTarget);
+                                                    router.patch(
+                                                        `/organizations/${organization.id}/integrations/${integration.id}/webhook`,
+                                                        { result_webhook_url: formData.get('result_webhook_url') },
+                                                        { preserveScroll: true },
+                                                    );
+                                                }}
+                                            >
+                                                <input
+                                                    type="url"
+                                                    name="result_webhook_url"
+                                                    defaultValue={integration.result_webhook_url}
+                                                    required
+                                                    className="h-10 min-w-0 flex-1 rounded-md border border-border px-3 text-sm"
+                                                    aria-label={`Result webhook URL for ${integration.name}`}
+                                                />
+                                                <Button type="submit" variant="secondary">Update webhook</Button>
+                                            </form>}
+                                        </div>
+                                        {canManage && (
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="secondary"
+                                                    onClick={() => router.post(
+                                                        `/organizations/${organization.id}/integrations/${integration.id}/rotate`,
+                                                        {},
+                                                        { preserveScroll: true },
+                                                    )}
+                                                >
+                                                    <RotateCw className="h-4 w-4" />
+                                                    Rotate credentials
+                                                </Button>
+                                                {integration.status === 'active' && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="danger"
+                                                        onClick={() => {
+                                                            if (window.confirm(`Revoke access for ${integration.name}?`)) {
+                                                                router.delete(
+                                                                    `/organizations/${organization.id}/integrations/${integration.id}`,
+                                                                    { preserveScroll: true },
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <ShieldOff className="h-4 w-4" />
+                                                        Revoke
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="mt-6 rounded-md border border-border bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-semibold text-slateDark">Result delivery history</h2>
+                    {deliveries.length === 0 ? (
+                        <div className="mt-4 rounded-md border border-dashed border-border p-6 text-sm text-slate-500">
+                            No exam results have been delivered to client apps yet.
+                        </div>
+                    ) : (
+                        <div className="mt-4 space-y-3">
+                            {deliveries.map((delivery) => {
+                                const integration = integrations.find((item) => item.id === delivery.client_app_integration_id);
+                                return (
+                                    <article key={delivery.id} className="flex flex-col gap-3 rounded-md border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-semibold text-slateDark">{integration?.name ?? 'Client app'}</span>
+                                                <StatusBadge
+                                                    label={delivery.delivered_at ? 'delivered' : 'pending'}
+                                                    tone={delivery.delivered_at ? 'success' : 'warning'}
+                                                />
+                                            </div>
+                                            <p className="mt-1 break-all text-xs text-slate-500">
+                                                Event {delivery.event_id} · Attempt {delivery.attempt_id} · Tries {delivery.attempts}
+                                            </p>
+                                            {delivery.last_error && (
+                                                <p className="mt-2 text-sm text-danger">{delivery.last_error}</p>
+                                            )}
+                                        </div>
+                                        {!delivery.delivered_at && canManage && integration && (
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                onClick={() => router.post(
+                                                    `/organizations/${organization.id}/integrations/${integration.id}/results/${delivery.id}/retry`,
+                                                    {},
+                                                    { preserveScroll: true },
+                                                )}
+                                            >
+                                                Retry delivery
+                                            </Button>
+                                        )}
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </section>
+        </PortalAppShell>
+    );
+}

@@ -80,6 +80,8 @@ Actual candidate-exam resource use must be measured on the target hardware and L
 
 The Center Server concurrency model, bottlenecks, and required offline-delivery load validation are documented in [offline Center Server concurrency audit](offline-center-server-concurrency-audit-2026-09-23.md).
 
+External client applications may own exam authoring and publish immutable exam packages to AlignEx for online or offline-center delivery. The proposed integration boundary, package contract, multi-app configuration, and delivery/sync workflows are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md).
+
 ## Future Adaptive Workflow
 
 Adaptive exams will use a Python FastAPI engine for item selection and ability estimation. Laravel remains the authority for candidate identity, session state, question eligibility, audit logs, final scoring, and result release. The adaptive service should receive only the minimal data required for selection and must never be a direct candidate-facing service.

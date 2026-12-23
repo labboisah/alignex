@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'plan.feature' => \App\Http\Middleware\EnsurePlanFeature::class,
             'organization.license' => \App\Http\Middleware\EnsureOrganizationLicenseActive::class,
             'license.manager' => \App\Http\Middleware\EnsureLicenseManager::class,
+            'client.integration' => \App\Http\Middleware\AuthenticateClientAppIntegration::class,
+            'client.package.size' => \App\Http\Middleware\EnsureClientPackagePayloadSize::class,
+            'client.integration.throttle' => \App\Http\Middleware\ThrottleClientAppIntegration::class,
         ]);
 
         $middleware->web(append: [

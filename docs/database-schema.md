@@ -58,6 +58,19 @@ Question banks and candidates also carry corrected ownership fields so exam crea
 - Keep server-side timing, scoring, submission, and result release authoritative.
 - Prepare offline-compatible tables with immutable IDs, sync timestamps, and append-only logs where possible.
 
+## External client online-delivery integration
+
+The initial language-neutral client integration is implemented by additive migrations:
+
+- `client_app_integrations`: organization-owned app registrations, hashed bearer credentials, encrypted webhook secret, scopes, status, and last-use time.
+- `client_exam_packages`: immutable package identity and hash, unique per integration/package/revision.
+- `client_app_candidate_mappings`: integration-scoped external candidate IDs mapped to AlignEx candidate records.
+- `client_exam_package_candidates`: per-package candidate assignment, attempt ID, and hashed one-time launch token.
+- `client_app_result_deliveries`: durable callback outbox, immutable payload/destination snapshot, retry scheduling, and delivery receipt.
+- `client_app_integration_events`: audit trail for credential, package, launch, and result-delivery actions.
+
+The package and API behavior are documented in [External Client Exam Delivery Integration](external-client-exam-delivery-integration.md). These tables store AlignEx delivery data; they do not impose a schema or package dependency on the client's application. Offline Center Server fetching and result synchronization are not yet implemented.
+
 ## users
 
 **Purpose:** Stores platform users for admin portal access, entity administrators, exam staff, supervisors, support users, and candidates when candidates need account-style identity.

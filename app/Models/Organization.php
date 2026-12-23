@@ -100,4 +100,9 @@ class Organization extends Model
     {
         return $this->hasMany(Candidate::class);
     }
+
+    public function clientAppIntegrations(): HasMany
+    {
+        return $this->hasMany(ClientAppIntegration::class);
+    }
 }

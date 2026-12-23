@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ClientAppIntegration;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+class ClientAppCredentialService
+{
+    /**
+     * @return array{integration: ClientAppIntegration, token: string, webhook_secret: string}
+     */
+    public function create(Organization $organization, User $creator, string $name, ?string $platform, string $resultWebhookUrl): array
+    {
+        $clientId = (string) Str::uuid();
+        $secret = Str::random(64);
+        $webhookSecret = Str::random(64);
+        $integration = $organization->clientAppIntegrations()->create([
+            'created_by' => $creator->id,
+            'client_id' => $clientId,
+            'name' => $name,
+            'platform' => $platform,
+            'result_webhook_url' => $resultWebhookUrl,
+            'token_hash' => hash('sha256', $secret),
+            'token_prefix' => substr($secret, 0, 8),
+            'webhook_secret' => $webhookSecret,
+            'scopes' => ClientAppIntegration::SCOPES,
+            'status' => ClientAppIntegration::STATUS_ACTIVE,
+        ]);
+
+        return [
+            'integration' => $integration,
+            'token' => $clientId.'.'.$secret,
+            'webhook_secret' => $webhookSecret,
+        ];
+    }
+
+    /**
+     * @return array{integration: ClientAppIntegration, token: string, webhook_secret: string}
+     */
+    public function rotate(ClientAppIntegration $integration): array
+    {
+        $secret = Str::random(64);
+        $webhookSecret = Str::random(64);
+        $integration->forceFill([
+            'token_hash' => hash('sha256', $secret),
+            'token_prefix' => substr($secret, 0, 8),
+            'webhook_secret' => $webhookSecret,
+            'status' => ClientAppIntegration::STATUS_ACTIVE,
+            'revoked_at' => null,
+        ])->save();
+
+        return [
+            'integration' => $integration,
+            'token' => $integration->client_id.'.'.$secret,
+            'webhook_secret' => $webhookSecret,
+        ];
+    }
+
+    public function revoke(ClientAppIntegration $integration): void
+    {
+        $integration->forceFill([
+            'status' => ClientAppIntegration::STATUS_REVOKED,
+            'revoked_at' => now(),
+        ])->save();
+    }
+}

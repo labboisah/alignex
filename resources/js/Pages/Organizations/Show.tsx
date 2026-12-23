@@ -114,6 +114,7 @@ export default function ShowOrganization({ organization, can }: Props) {
                         <Button asChild variant="secondary"><Link href={`/organizations/${record.id}/candidates/create`}>Register Candidates</Link></Button>
                         <Button asChild variant="secondary"><Link href={`/organizations/${record.id}/question-bank`}>Manage Question Bank</Link></Button>
                         <Button asChild variant="secondary"><Link href={`/organizations/${record.id}/results`}>View Results</Link></Button>
+                        <Button asChild variant="secondary"><Link href={`/organizations/${record.id}/integrations`}>Client App Integrations</Link></Button>
                         <Button asChild variant="secondary"><Link href="/reports">Generate Reports</Link></Button>
                         <Button asChild variant="secondary"><Link href="/users">Manage Users</Link></Button>
                     </div>

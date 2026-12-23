@@ -27,6 +27,7 @@ use App\Http\Controllers\OfflineReadinessEvidenceController;
 use App\Http\Controllers\OfflineReadinessPackageController;
 use App\Http\Controllers\OfflineServerDownloadController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\OrganizationClientIntegrationController;
 use App\Http\Controllers\OwnerStatusController;
 use App\Http\Controllers\PricingPlanController;
 use App\Http\Controllers\ProfessionalExamController;
@@ -202,6 +203,22 @@ Route::middleware(['auth', 'portal.user', 'organization.license'])->group(functi
     Route::get('/organizations/{organization}', [OrganizationController::class, 'show'])
         ->middleware('role:super_admin,organization_admin')
         ->name('organizations.show');
+    Route::get('/organizations/{organization}/integrations', [OrganizationClientIntegrationController::class, 'index'])
+        ->name('organizations.integrations.index');
+    Route::post('/organizations/{organization}/integrations', [OrganizationClientIntegrationController::class, 'store'])
+        ->name('organizations.integrations.store');
+    Route::post('/organizations/{organization}/integrations/{integration}/rotate', [OrganizationClientIntegrationController::class, 'rotate'])
+        ->whereNumber('integration')
+        ->name('organizations.integrations.rotate');
+    Route::patch('/organizations/{organization}/integrations/{integration}/webhook', [OrganizationClientIntegrationController::class, 'updateWebhook'])
+        ->whereNumber('integration')
+        ->name('organizations.integrations.webhook');
+    Route::post('/organizations/{organization}/integrations/{integration}/results/{delivery}/retry', [OrganizationClientIntegrationController::class, 'retryResult'])
+        ->whereNumber(['integration', 'delivery'])
+        ->name('organizations.integrations.results.retry');
+    Route::delete('/organizations/{organization}/integrations/{integration}', [OrganizationClientIntegrationController::class, 'destroy'])
+        ->whereNumber('integration')
+        ->name('organizations.integrations.destroy');
 
     Route::middleware(['role:super_admin,institution_admin', 'permission:manageSchools'])->group(function (): void {
         Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');

@@ -79,6 +79,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
                 'activation_code' => fn () => $request->session()->get('activation_code'),
                 'import_summary' => fn () => $request->session()->get('import_summary'),
+                'client_integration_credentials' => fn () => $request->session()->get('client_integration_credentials'),
             ],
         ];
     }

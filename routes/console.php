@@ -3,6 +3,7 @@
 use App\Models\OfflineActivationCode;
 use App\Services\ExamStatusService;
 use App\Services\KernelBridgeResultPublisher;
+use App\Services\ClientAppResultPublisher;
 use App\Services\Notifications\NotificationDispatcher;
 use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Inspiring;
@@ -36,6 +37,11 @@ Artisan::command('kernelbridge:publish-results {--limit=100}', function (KernelB
     $this->info("Processed {$processed} pending KernelBridge result delivery(ies).");
 })->purpose('Retry pending AlignEx result deliveries to KernelBridge Academy');
 
+Artisan::command('client-apps:publish-results {--limit=100}', function (ClientAppResultPublisher $publisher) {
+    $processed = $publisher->retryPending((int) $this->option('limit'));
+    $this->info("Processed {$processed} pending client app result delivery(ies).");
+})->purpose('Retry pending AlignEx result deliveries to client applications');
+
 Schedule::command('notifications:send-due')->everyMinute()->withoutOverlapping();
 Schedule::command('queue:work --queue=notifications,default --stop-when-empty --tries=3 --max-time=50')
     ->everyMinute()
@@ -65,3 +71,4 @@ Artisan::command('offline:activation-code {--organization_id=} {--cbt_center_id=
 Schedule::command('adaptive:expire')->everyMinute()->withoutOverlapping();
 Schedule::command('kernelbridge:reconcile-licenses')->hourly()->withoutOverlapping();
 Schedule::command('kernelbridge:publish-results')->everyMinute()->withoutOverlapping();
+Schedule::command('client-apps:publish-results')->everyMinute()->withoutOverlapping();

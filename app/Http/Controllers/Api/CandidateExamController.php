@@ -11,6 +11,8 @@ use App\Models\AdaptiveSnapshot;
 use App\Models\Candidate;
 use App\Models\CandidateAnswer;
 use App\Models\CandidateExamAttempt;
+use App\Models\ClientExamPackage;
+use App\Models\ClientExamPackageCandidate;
 use App\Models\Exam;
 use App\Models\ProctoringEvent;
 use App\Services\AdaptiveAttemptPreparationService;
@@ -19,6 +21,7 @@ use App\Services\AdaptiveRolloutService;
 use App\Services\CandidateExamSessionService;
 use App\Services\CandidatePerformanceProfileService;
 use App\Services\CandidateResultVisibilityService;
+use App\Services\ClientAppResultPublisher;
 use App\Services\ExamMonitorService;
 use App\Services\ExamResultService;
 use App\Services\ExamStatusService;
@@ -51,25 +54,51 @@ class CandidateExamController extends Controller
         ]);
 
         $launchPackage = null;
+        $clientLaunch = null;
         if (! empty($data['launch_token'])) {
             $launchPackage = AcademyExamPackage::query()
                 ->with(['exam', 'candidate', 'attempt'])
                 ->where('launch_token_hash', hash('sha256', $data['launch_token']))
                 ->first();
 
-            if (! $launchPackage
-                || $launchPackage->status !== 'confirmed'
-                || $launchPackage->launch_token_used_at !== null
-                || $launchPackage->launch_token_expires_at?->isPast()
-                || $launchPackage->expires_at?->isPast()
-                || ! $launchPackage->exam
-                || ! $launchPackage->candidate
-                || ! $launchPackage->attempt) {
-                abort(401, 'This exam launch link is invalid or expired.');
-            }
+            if ($launchPackage) {
+                if ($launchPackage->status !== 'confirmed'
+                    || $launchPackage->launch_token_used_at !== null
+                    || $launchPackage->launch_token_expires_at?->isPast()
+                    || $launchPackage->expires_at?->isPast()
+                    || ! $launchPackage->exam
+                    || ! $launchPackage->candidate
+                    || ! $launchPackage->attempt) {
+                    abort(401, 'This exam launch link is invalid or expired.');
+                }
 
-            $data['exam_code'] = $launchPackage->exam->code;
-            $data['identifier'] = $launchPackage->candidate->candidate_number;
+                $data['exam_code'] = $launchPackage->exam->code;
+                $data['identifier'] = $launchPackage->candidate->candidate_number;
+            } else {
+                $clientLaunch = ClientExamPackageCandidate::query()
+                    ->with(['package.exam', 'candidate', 'attempt'])
+                    ->where('launch_token_hash', hash('sha256', $data['launch_token']))
+                    ->first();
+
+                if (! $clientLaunch
+                    || $clientLaunch->status !== 'launch_issued'
+                    || $clientLaunch->launch_token_used_at !== null
+                    || $clientLaunch->launch_token_expires_at?->isPast()
+                    || ! $clientLaunch->package
+                    || ! in_array($clientLaunch->package->status, [
+                        ClientExamPackage::STATUS_ACCEPTED,
+                        ClientExamPackage::STATUS_IN_PROGRESS,
+                    ], true)
+                    || ! $clientLaunch->package->exam
+                    || $clientLaunch->package->exam->ends_at?->isPast()
+                    || ! $clientLaunch->candidate
+                    || ! $clientLaunch->attempt) {
+                    abort(401, 'This exam launch link is invalid or expired.');
+                }
+
+                $data['exam_code'] = $clientLaunch->package->exam->code;
+                $data['identifier'] = $clientLaunch->candidate->candidate_number;
+            }
         }
 
         $exam = $this->examForLogin($data);
@@ -95,7 +124,7 @@ class CandidateExamController extends Controller
         }
 
         $candidate = $exam ? $this->candidateForLogin($exam, $data) : null;
-        $attempt = $launchPackage?->attempt ?? ($candidate ? CandidateExamAttempt::query()
+        $attempt = $launchPackage?->attempt ?? $clientLaunch?->attempt ?? ($candidate ? CandidateExamAttempt::query()
             ->where('exam_id', $exam->id)->where('candidate_id', $candidate->id)
             ->whereNull('retake_cancelled_at')
             ->orderByDesc('attempt_number')
@@ -138,6 +167,17 @@ class CandidateExamController extends Controller
             abort(403, 'Use the active Academy launch link for this exam.');
         }
 
+        $clientPackageCandidate = ClientExamPackageCandidate::query()
+            ->where('attempt_id', $attempt->id)
+            ->first();
+        if ($clientPackageCandidate && (
+            ! $clientLaunch
+            || $clientPackageCandidate->id !== $clientLaunch->id
+            || $clientPackageCandidate->status !== 'launch_issued'
+        )) {
+            abort(403, 'Use a current AlignEx client app launch link for this exam.');
+        }
+
         if (in_array($attempt->status, [CandidateExamAttempt::STATUS_SUBMITTED, CandidateExamAttempt::STATUS_AUTO_SUBMITTED], true)) {
             $this->session->log($request, 'login_failed', $attempt, [], 'Candidate has already submitted.');
             throw ValidationException::withMessages(['exam' => 'This exam has already been submitted.']);
@@ -166,6 +206,22 @@ class CandidateExamController extends Controller
                 ->whereNull('launch_token_used_at')
                 ->where('launch_token_expires_at', '>', now())
                 ->update(['launch_token_used_at' => now()]);
+
+            if ($claimed !== 1) {
+                abort(401, 'This exam launch link has already been used.');
+            }
+        }
+        if ($clientLaunch) {
+            $claimed = ClientExamPackageCandidate::query()
+                ->whereKey($clientLaunch->id)
+                ->where('launch_token_hash', hash('sha256', $data['launch_token']))
+                ->where('status', 'launch_issued')
+                ->whereNull('launch_token_used_at')
+                ->where('launch_token_expires_at', '>', now())
+                ->update([
+                    'launch_token_used_at' => now(),
+                    'status' => 'launch_used',
+                ]);
 
             if ($claimed !== 1) {
                 abort(401, 'This exam launch link has already been used.');
@@ -476,6 +532,12 @@ class CandidateExamController extends Controller
             'disqualified' => $disqualified,
         ]);
 
+        if ($disqualified) {
+            $attempt = $attempt->refresh();
+            app(ClientAppResultPublisher::class)->enqueue($attempt);
+            defer(fn () => app(ClientAppResultPublisher::class)->deliverForAttempt((string) $attempt->id));
+        }
+
         return response()->json([
             'logged' => true,
             'disqualified' => $disqualified,
@@ -722,6 +784,7 @@ class CandidateExamController extends Controller
                     'submitted_at' => now(),
                 ]);
             app(KernelBridgeResultPublisher::class)->enqueue($attempt);
+            app(ClientAppResultPublisher::class)->enqueue($attempt);
 
             if ($attempt->certificate_eligible && app(ProfessionalExamService::class)->certificateAutoGenerate($attempt->exam)) {
                 app(ProfessionalExamService::class)->generateForAttempt($attempt);
@@ -744,6 +807,7 @@ class CandidateExamController extends Controller
         });
 
         defer(fn () => app(KernelBridgeResultPublisher::class)->deliverForAttempt((string) $attempt->id));
+        defer(fn () => app(ClientAppResultPublisher::class)->deliverForAttempt((string) $attempt->id));
 
         return $attempt;
     }
