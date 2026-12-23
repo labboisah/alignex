@@ -26,7 +26,10 @@ return new class extends Migration
                 ['client_app_integration_id', 'package_id', 'revision'],
                 'client_exam_packages_identity_unique',
             );
-            $table->index(['client_app_integration_id', 'external_exam_id']);
+            $table->index(
+                ['client_app_integration_id', 'external_exam_id'],
+                'client_exam_packages_integration_external_exam_idx',
+            );
         });
 
         Schema::create('client_app_candidate_mappings', function (Blueprint $table): void {
