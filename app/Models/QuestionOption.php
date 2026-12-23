@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['question_id', 'label', 'option_text', 'display_order', 'is_correct', 'score_weight'])]
+#[Fillable(['question_id', 'external_id', 'label', 'option_text', 'display_order', 'is_correct', 'score_weight'])]
 class QuestionOption extends Model
 {
     use HasFactory, HasUlids;

@@ -116,6 +116,49 @@ function CandidateLoginPage() {
     const [identifier, setIdentifier] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const launchToken = useMemo(
+        () => new URLSearchParams(window.location.hash.slice(1)).get('launch_token'),
+        [],
+    );
+
+    useEffect(() => {
+        if (!launchToken) {
+            return;
+        }
+
+        let isCurrent = true;
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        setLoading(true);
+        api<ExamPayload>('/api/candidate/login', {
+            method: 'POST',
+            body: JSON.stringify({
+                launch_token: launchToken,
+                device_fingerprint: deviceFingerprint(),
+            }),
+        }).then((payload) => {
+            if (!isCurrent) {
+                return;
+            }
+
+            localStorage.setItem(tokenKey, payload.exam_token ?? '');
+            localStorage.setItem(payloadKey, JSON.stringify(payload));
+            if ((payload as unknown as AdaptivePayload).delivery_mode === 'adaptive') initializeAdaptiveSession(payload as unknown as AdaptivePayload);
+            else clearAdaptiveSession();
+            navigate('/exam/instructions', { replace: true });
+        }).catch((exception) => {
+            if (isCurrent) {
+                setError(exception instanceof Error ? exception.message : 'Unable to open the Academy exam link.');
+            }
+        }).finally(() => {
+            if (isCurrent) {
+                setLoading(false);
+            }
+        });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, [launchToken, navigate]);
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -147,7 +190,24 @@ function CandidateLoginPage() {
     return (
         <CandidateShell>
             <div className="mx-auto flex min-h-screen max-w-md items-center px-4">
-                <form onSubmit={submit} className="w-full rounded-md border border-border bg-white p-6 shadow-sm">
+                {launchToken ? (
+                    <div className="w-full rounded-md border border-border bg-white p-6 shadow-sm">
+                        <img src="/images/logo.png" alt="AlignEx" className="mb-4 h-16 w-16 object-contain" />
+                        <div className="text-sm font-semibold uppercase text-primary">Candidate Exam</div>
+                        <h1 className="mt-1 text-2xl font-bold text-slateDark">Academy exam launch</h1>
+                        {error ? (
+                            <>
+                                <Alert tone="danger" message={error} />
+                                <p className="mt-4 text-sm text-slate-600">Return to Academy and request a new exam link.</p>
+                            </>
+                        ) : (
+                            <p className="mt-4 flex items-center gap-2 text-sm text-slate-600" role="status">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                {loading ? 'Verifying your exam link...' : 'Opening your exam...'}
+                            </p>
+                        )}
+                    </div>
+                ) : <form onSubmit={submit} className="w-full rounded-md border border-border bg-white p-6 shadow-sm">
                     <div className="mb-6">
                         <img src="/images/logo.png" alt="AlignEx" className="mb-4 h-16 w-16 object-contain" />
                         <div className="text-sm font-semibold uppercase text-primary">Candidate Exam</div>
@@ -166,7 +226,7 @@ function CandidateLoginPage() {
                         {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                         Continue
                     </Button>
-                </form>
+                </form>}
             </div>
         </CandidateShell>
     );
@@ -408,10 +468,16 @@ function ExamScreenPage() {
                 if (value <= 1 && !submittedRef.current) {
                     submittedRef.current = true;
                     setAutoSubmitting(true);
-                    api('/api/candidate/auto-submit', { method: 'POST', body: JSON.stringify({}) }).finally(() => {
-                        localStorage.removeItem(tokenKey);
-                        navigate('/exam/submitted', { replace: true });
-                    });
+                    api('/api/candidate/auto-submit', { method: 'POST', body: JSON.stringify({}) })
+                        .then((response: { return_url?: string }) => {
+                            localStorage.removeItem(tokenKey);
+                            if (response.return_url) window.location.assign(response.return_url);
+                            else navigate('/exam/submitted', { replace: true });
+                        })
+                        .catch(() => {
+                            localStorage.removeItem(tokenKey);
+                            navigate('/exam/submitted', { replace: true });
+                        });
                     return 0;
                 }
 
@@ -647,9 +713,10 @@ function ExamScreenPage() {
         setSubmitting(true);
 
         try {
-            await api('/api/candidate/submit', { method: 'POST', body: JSON.stringify({}) });
+            const response = await api<{ return_url?: string }>('/api/candidate/submit', { method: 'POST', body: JSON.stringify({}) });
             localStorage.removeItem(tokenKey);
-            navigate('/exam/submitted', { replace: true });
+            if (response.return_url) window.location.assign(response.return_url);
+            else navigate('/exam/submitted', { replace: true });
         } catch (exception) {
             submittedRef.current = false;
             setSubmitting(false);

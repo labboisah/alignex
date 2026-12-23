@@ -11,6 +11,13 @@ return [
     // activate offline servers. Default false keeps legacy organizations working.
     'require_license' => (bool) env('KERNELBRIDGE_REQUIRE_LICENSE', false),
 
+    'academy_api_url' => rtrim((string) env('KERNELBRIDGE_ACADEMY_API_URL', 'http://localhost:8000'), '/'),
+    'academy_webhook_secret' => env('KERNELBRIDGE_ACADEMY_INTEGRATION_SECRET', ''),
+    'academy_integration_secret' => env('KERNELBRIDGE_ACADEMY_INTEGRATION_SECRET', ''),
+    'academy_sync_enabled' => (bool) env('KERNELBRIDGE_ACADEMY_SYNC_ENABLED', false),
+    'academy_sync_user_id' => env('KERNELBRIDGE_ACADEMY_SYNC_USER_ID'),
+    'academy_organization_id' => env('KERNELBRIDGE_ACADEMY_ORGANIZATION_ID'),
+
     // Entitlement keys the Platform understands.
     'installation_limit_key' => 'max_server_installations',
     'feature_aliases' => [

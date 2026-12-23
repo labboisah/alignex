@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CandidateAnswerRequest;
 use App\Http\Resources\CandidateExamPayloadResource;
+use App\Models\AcademyExamPackage;
 use App\Models\AdaptiveAttemptState;
 use App\Models\AdaptiveSnapshot;
 use App\Models\Candidate;
@@ -21,6 +22,7 @@ use App\Services\CandidateResultVisibilityService;
 use App\Services\ExamMonitorService;
 use App\Services\ExamResultService;
 use App\Services\ExamStatusService;
+use App\Services\KernelBridgeResultPublisher;
 use App\Services\ProfessionalExamService;
 use App\Services\ResultManagementService;
 use Illuminate\Http\JsonResponse;
@@ -39,13 +41,36 @@ class CandidateExamController extends Controller
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'exam_code' => ['nullable', 'string'],
-            'identifier' => ['required_without_all:registration_number,phone,nin', 'nullable', 'string'],
-            'registration_number' => ['required_without_all:identifier,phone,nin', 'nullable', 'string'],
-            'phone' => ['required_without_all:identifier,registration_number,nin', 'nullable', 'string'],
-            'nin' => ['required_without_all:identifier,registration_number,phone', 'nullable', 'string'],
+            'launch_token' => ['nullable', 'string', 'size:64'],
+            'exam_code' => ['required_without:launch_token', 'nullable', 'string'],
+            'identifier' => ['required_without_all:launch_token,registration_number,phone,nin', 'nullable', 'string'],
+            'registration_number' => ['required_without_all:launch_token,identifier,phone,nin', 'nullable', 'string'],
+            'phone' => ['required_without_all:launch_token,identifier,registration_number,nin', 'nullable', 'string'],
+            'nin' => ['required_without_all:launch_token,identifier,registration_number,phone', 'nullable', 'string'],
             'device_fingerprint' => ['required', 'string', 'max:255'],
         ]);
+
+        $launchPackage = null;
+        if (! empty($data['launch_token'])) {
+            $launchPackage = AcademyExamPackage::query()
+                ->with(['exam', 'candidate', 'attempt'])
+                ->where('launch_token_hash', hash('sha256', $data['launch_token']))
+                ->first();
+
+            if (! $launchPackage
+                || $launchPackage->status !== 'confirmed'
+                || $launchPackage->launch_token_used_at !== null
+                || $launchPackage->launch_token_expires_at?->isPast()
+                || $launchPackage->expires_at?->isPast()
+                || ! $launchPackage->exam
+                || ! $launchPackage->candidate
+                || ! $launchPackage->attempt) {
+                abort(401, 'This exam launch link is invalid or expired.');
+            }
+
+            $data['exam_code'] = $launchPackage->exam->code;
+            $data['identifier'] = $launchPackage->candidate->candidate_number;
+        }
 
         $exam = $this->examForLogin($data);
 
@@ -70,12 +95,12 @@ class CandidateExamController extends Controller
         }
 
         $candidate = $exam ? $this->candidateForLogin($exam, $data) : null;
-        $attempt = $candidate ? CandidateExamAttempt::query()
+        $attempt = $launchPackage?->attempt ?? ($candidate ? CandidateExamAttempt::query()
             ->where('exam_id', $exam->id)->where('candidate_id', $candidate->id)
             ->whereNull('retake_cancelled_at')
             ->orderByDesc('attempt_number')
             ->with(['candidate', 'exam', 'papers.question.subject', 'papers.question.options'])
-            ->first() : null;
+            ->first() : null);
 
         if ($exam && ! $attempt?->retake_of_attempt_id && $this->examOverdue($exam)) {
             $exam = app(ExamStatusService::class)->sync($exam);
@@ -102,6 +127,17 @@ class CandidateExamController extends Controller
             throw ValidationException::withMessages(['exam' => 'Candidate paper has not been generated.']);
         }
 
+        $academyPackage = AcademyExamPackage::query()
+            ->where('attempt_id', $attempt->id)
+            ->first();
+        if ($academyPackage && (
+            ! $launchPackage
+            || $academyPackage->id !== $launchPackage->id
+            || $academyPackage->status !== 'confirmed'
+        )) {
+            abort(403, 'Use the active Academy launch link for this exam.');
+        }
+
         if (in_array($attempt->status, [CandidateExamAttempt::STATUS_SUBMITTED, CandidateExamAttempt::STATUS_AUTO_SUBMITTED], true)) {
             $this->session->log($request, 'login_failed', $attempt, [], 'Candidate has already submitted.');
             throw ValidationException::withMessages(['exam' => 'This exam has already been submitted.']);
@@ -122,6 +158,20 @@ class CandidateExamController extends Controller
             $this->session->log($request, 'login_failed', $attempt, [], 'Device binding failed.');
             throw $exception;
         }
+        if ($launchPackage) {
+            $claimed = AcademyExamPackage::query()
+                ->whereKey($launchPackage->id)
+                ->where('launch_token_hash', hash('sha256', $data['launch_token']))
+                ->where('status', 'confirmed')
+                ->whereNull('launch_token_used_at')
+                ->where('launch_token_expires_at', '>', now())
+                ->update(['launch_token_used_at' => now()]);
+
+            if ($claimed !== 1) {
+                abort(401, 'This exam launch link has already been used.');
+            }
+        }
+
         if (! $this->attemptCanStart($attempt) && $attempt->status === CandidateExamAttempt::STATUS_NOT_STARTED) {
             $token = $this->session->makeToken($attempt->refresh()->load(['candidate', 'exam', 'papers.question.subject', 'papers.question.options']));
             $this->session->log($request, 'login_waiting', $attempt, [
@@ -147,6 +197,7 @@ class CandidateExamController extends Controller
     public function start(Request $request): JsonResponse
     {
         $attempt = $this->session->attemptFromRequest($request);
+        $this->ensureAcademyPackageConfirmed($attempt);
         $data = $request->validate([
             'device_fingerprint' => ['required', 'string', 'max:255'],
         ]);
@@ -195,6 +246,7 @@ class CandidateExamController extends Controller
     public function exam(Request $request): JsonResponse
     {
         $attempt = $this->session->attemptFromRequest($request);
+        $this->ensureAcademyPackageConfirmed($attempt);
         if (app(AdaptiveLifecycleService::class)->handles($attempt)) {
             return response()->json(app(AdaptiveLifecycleService::class)->execute($attempt, 'read', $request->only('device_fingerprint')));
         }
@@ -209,6 +261,7 @@ class CandidateExamController extends Controller
     public function answer(CandidateAnswerRequest $request): JsonResponse
     {
         $attempt = $request->attributes->get('candidate_attempt');
+        $this->ensureAcademyPackageConfirmed($attempt);
         if (app(AdaptiveLifecycleService::class)->handles($attempt)) {
             return response()->json(app(AdaptiveLifecycleService::class)->execute($attempt, $request->boolean('commit') ? 'commit' : 'draft', $request->validated()));
         }
@@ -323,6 +376,7 @@ class CandidateExamController extends Controller
     public function submit(Request $request): JsonResponse
     {
         $attempt = $this->session->attemptFromRequest($request);
+        $this->ensureAcademyPackageConfirmed($attempt);
         if (app(AdaptiveLifecycleService::class)->handles($attempt)) {
             return response()->json(app(AdaptiveLifecycleService::class)->execute($attempt, 'submit', $request->only('device_fingerprint')));
         }
@@ -337,6 +391,7 @@ class CandidateExamController extends Controller
         return response()->json([
             'submitted' => true,
             'status' => $attempt->status,
+            'return_url' => $this->academyReturnUrl($attempt),
             ...(app(CandidateResultVisibilityService::class)->allows($attempt->exam) ? ['score' => $attempt->score, 'total_marks' => $attempt->total_marks] : []),
         ]);
     }
@@ -344,6 +399,7 @@ class CandidateExamController extends Controller
     public function autoSubmit(Request $request): JsonResponse
     {
         $attempt = $this->session->attemptFromRequest($request);
+        $this->ensureAcademyPackageConfirmed($attempt);
         if (app(AdaptiveLifecycleService::class)->handles($attempt)) {
             return response()->json(app(AdaptiveLifecycleService::class)->execute($attempt, 'auto-submit', $request->only('device_fingerprint')));
         }
@@ -354,6 +410,7 @@ class CandidateExamController extends Controller
         return response()->json([
             'submitted' => true,
             'status' => $attempt->status,
+            'return_url' => $this->academyReturnUrl($attempt),
             ...(app(CandidateResultVisibilityService::class)->allows($attempt->exam) ? ['score' => $attempt->score, 'total_marks' => $attempt->total_marks] : []),
         ]);
     }
@@ -600,9 +657,44 @@ class CandidateExamController extends Controller
             ? max(0, (int) ceil(now()->diffInSeconds($attempt->accessStartsAt(), false))) : 0;
     }
 
+    private function academyReturnUrl(CandidateExamAttempt $attempt): ?string
+    {
+        $package = AcademyExamPackage::query()
+            ->where('attempt_id', $attempt->id)
+            ->first();
+        $baseUrl = $package?->academy_return_url;
+        $secret = (string) config('kernelbridge.academy_integration_secret');
+        if (! is_string($baseUrl) || $baseUrl === '' || $secret === '') {
+            return null;
+        }
+
+        $payload = [
+            'package_id' => (string) $package->package_id,
+            'attempt_id' => (string) $attempt->id,
+            'exam_id' => (string) $attempt->exam_id,
+            'candidate_id' => (string) $attempt->candidate_id,
+        ];
+        $timestamp = (string) now()->timestamp;
+        $rawPayload = http_build_query($payload, '', '&', PHP_QUERY_RFC3986);
+        $payload['t'] = $timestamp;
+        $payload['v1'] = hash_hmac('sha256', $timestamp.'.'.$rawPayload, $secret);
+
+        return $baseUrl.(str_contains($baseUrl, '?') ? '&' : '?').http_build_query($payload, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    private function ensureAcademyPackageConfirmed(CandidateExamAttempt $attempt): void
+    {
+        $package = AcademyExamPackage::query()
+            ->where('attempt_id', $attempt->id)
+            ->first();
+        if ($package && $package->status !== 'confirmed') {
+            abort(403, 'This Academy exam package is not confirmed.');
+        }
+    }
+
     private function finalizeAttempt(Request $request, CandidateExamAttempt $attempt, string $status): CandidateExamAttempt
     {
-        return DB::transaction(function () use ($request, $attempt, $status): CandidateExamAttempt {
+        $attempt = DB::transaction(function () use ($request, $attempt, $status): CandidateExamAttempt {
             $attempt = CandidateExamAttempt::query()
                 ->whereKey($attempt->id)
                 ->lockForUpdate()
@@ -623,6 +715,13 @@ class CandidateExamController extends Controller
             $attempt = app(ExamResultService::class)->calculate($attempt, true);
             app(ResultManagementService::class)->ensureHash($attempt);
             app(CandidatePerformanceProfileService::class)->generate($attempt);
+            AcademyExamPackage::query()
+                ->where('attempt_id', $attempt->id)
+                ->update([
+                    'status' => 'submitted',
+                    'submitted_at' => now(),
+                ]);
+            app(KernelBridgeResultPublisher::class)->enqueue($attempt);
 
             if ($attempt->certificate_eligible && app(ProfessionalExamService::class)->certificateAutoGenerate($attempt->exam)) {
                 app(ProfessionalExamService::class)->generateForAttempt($attempt);
@@ -643,6 +742,10 @@ class CandidateExamController extends Controller
 
             return $attempt->refresh()->load(['candidate', 'exam', 'papers.question.subject', 'papers.question.options']);
         });
+
+        defer(fn () => app(KernelBridgeResultPublisher::class)->deliverForAttempt((string) $attempt->id));
+
+        return $attempt;
     }
 
     private function ensureProfessionalEligibility(Request $request, Exam $exam, CandidateExamAttempt $attempt): void
