@@ -390,6 +390,15 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        if ($contextType === 'organization'
+            && $contextId
+            && ($user->isOrganizationAdmin() || ($user->isSuperAdmin() && $user->hasPermission('manageOrganizations')))) {
+            $navigation->push([
+                'label' => 'Website Integrations',
+                'href' => '/organizations/'.$contextId.'/integrations',
+            ]);
+        }
+
         if ($user->isSuperAdmin() && $contextType) {
             $manageActivation = ['label' => 'Manage Activation', 'href' => '/admin/manage-activation'];
 

@@ -1,3 +1,5 @@
+
+
 # AlignEx Pricing
 
 AlignEx pricing is designed for examination teams that need secure CBT delivery through online portal exams, offline center exams, or a combined delivery model. Offline delivery includes portal activation, exam package import, candidate delivery, answer capture, and result package export.

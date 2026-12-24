@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\OrganizationLicenseAssociation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ClientAppIntegrationTest extends TestCase
@@ -48,6 +49,24 @@ class ClientAppIntegrationTest extends TestCase
             ->assertJsonMissingPath('integration.token_hash');
 
         $this->assertNotNull($integration->refresh()->last_used_at);
+    }
+
+    public function test_organization_admin_has_a_website_integrations_menu_item(): void
+    {
+        $organization = $this->createLicensedOrganization();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('auth.navigation', fn ($navigation) => $navigation->contains(
+                    fn (array $item) => $item['label'] === 'Website Integrations'
+                        && $item['href'] === "/organizations/{$organization->id}/integrations",
+                )));
     }
 
     public function test_invalid_revoked_and_cross_organization_credentials_are_rejected(): void
