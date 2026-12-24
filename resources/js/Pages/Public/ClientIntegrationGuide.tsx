@@ -167,7 +167,7 @@ export default function ClientIntegrationGuide() {
 
                     <div id="setup" className="scroll-mt-24 space-y-5">
                         <StepCard number={1} title="Register a client app">
-                            <p>An AlignEx organization administrator creates a client app from the organization's Integrations page and registers your HTTPS result-webhook URL. Copy the bearer token and webhook secret when shown; AlignEx will not display them again.</p>
+                            <p>An AlignEx organization, institution, school, or center administrator creates a website integration from the Website Integrations page for that entity and registers your HTTPS result-webhook URL. Credentials are isolated per entity. Copy the bearer token and webhook secret when shown; AlignEx will not display them again.</p>
                             <p>Store secrets only on your backend. Do not place them in browser JavaScript, candidate links, logs, or source control. Credential rotation replaces both secrets.</p>
                             <CodeBlock>{`ALIGNEX_BASE_URL=https://alignex.example.com
 ALIGNEX_CLIENT_TOKEN=<client_id>.<secret>

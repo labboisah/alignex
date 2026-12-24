@@ -3,8 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\ClientAppIntegration;
+use App\Models\CbtCenter;
+use App\Models\Center;
+use App\Models\Institution;
 use App\Models\Organization;
 use App\Models\OrganizationLicenseAssociation;
+use App\Models\ProfessionalSchool;
+use App\Models\School;
+use App\Models\SecondarySchool;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -63,10 +69,169 @@ class ClientAppIntegrationTest extends TestCase
             ->get('/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('auth.navigation', fn ($navigation) => $navigation->contains(
-                    fn (array $item) => $item['label'] === 'Website Integrations'
-                        && $item['href'] === "/organizations/{$organization->id}/integrations",
-                )));
+                ->where('auth.navigation', function ($navigation): bool {
+                    $this->assertContains('/website-integrations', $navigation->pluck('href')->all());
+
+                    return true;
+                }));
+    }
+
+    public function test_institution_admin_can_create_entity_scoped_website_credentials(): void
+    {
+        $institution = Institution::query()->create([
+            'name' => 'Integration Test Institution',
+            'code' => 'INT-TEST-'.fake()->unique()->numerify('####'),
+            'institution_type' => 'university',
+            'email' => 'institution@example.test',
+            'status' => Institution::STATUS_ACTIVE,
+        ]);
+        OrganizationLicenseAssociation::query()->create([
+            'license_owner_type' => Institution::class,
+            'license_owner_id' => $institution->id,
+            'provider' => 'kernelbridge',
+            'product_code' => 'ALIGNEX',
+            'status' => 'active',
+            'entitlements' => [],
+        ]);
+        $admin = User::factory()->create([
+            'role' => User::ROLE_INSTITUTION_ADMIN,
+            'institution_id' => $institution->id,
+        ]);
+
+        $response = $this->actingAs($admin)->post('/website-integrations', [
+            'name' => 'Institution Website',
+            'platform' => 'php',
+            'result_webhook_url' => 'https://institution.example.test/webhooks/alignex',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('client_integration_credentials');
+        $integration = ClientAppIntegration::query()->sole();
+        $this->assertSame(Institution::class, $integration->owner_type);
+        $this->assertSame($institution->id, $integration->owner_id);
+        $this->assertNull($integration->organization_id);
+        $this->assertSame($institution->id, $integration->owner->id);
+
+        $token = $response->getSession()->get('client_integration_credentials')['token'];
+        $this->withToken($token)
+            ->getJson('/api/integrations/v1/me')
+            ->assertOk()
+            ->assertJsonPath('integration.owner.type', 'institution')
+            ->assertJsonPath('integration.owner.id', $institution->id);
+
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('auth.navigation', function ($navigation): bool {
+                    $this->assertContains('/website-integrations', $navigation->pluck('href')->all());
+
+                    return true;
+                }));
+    }
+
+    public function test_all_registered_entity_admin_roles_can_create_scoped_website_credentials(): void
+    {
+        $entities = [
+            [
+                Organization::class,
+                User::ROLE_ORGANIZATION_ADMIN,
+                'organization_id',
+                fn () => Organization::factory()->create(['status' => Organization::STATUS_ACTIVE]),
+            ],
+            [
+                Institution::class,
+                User::ROLE_INSTITUTION_ADMIN,
+                'institution_id',
+                fn () => Institution::query()->create([
+                    'name' => 'Institution '.fake()->unique()->numerify('####'),
+                    'code' => 'INST-'.fake()->unique()->numerify('####'),
+                    'institution_type' => 'university',
+                    'email' => fake()->unique()->safeEmail(),
+                    'status' => Institution::STATUS_ACTIVE,
+                ]),
+            ],
+            [
+                SecondarySchool::class,
+                User::ROLE_SECONDARY_SCHOOL_ADMIN,
+                'secondary_school_id',
+                fn () => SecondarySchool::query()->create([
+                    'name' => 'Secondary '.fake()->unique()->numerify('####'),
+                    'code' => 'SEC-'.fake()->unique()->numerify('####'),
+                    'contact_person' => 'Principal',
+                    'email' => fake()->unique()->safeEmail(),
+                    'status' => SecondarySchool::STATUS_ACTIVE,
+                ]),
+            ],
+            [
+                ProfessionalSchool::class,
+                User::ROLE_PROFESSIONAL_SCHOOL_ADMIN,
+                'professional_school_id',
+                fn () => ProfessionalSchool::query()->create([
+                    'name' => 'Professional '.fake()->unique()->numerify('####'),
+                    'code' => 'PRO-'.fake()->unique()->numerify('####'),
+                    'contact_person' => 'Registrar',
+                    'email' => fake()->unique()->safeEmail(),
+                    'status' => ProfessionalSchool::STATUS_ACTIVE,
+                ]),
+            ],
+            [
+                CbtCenter::class,
+                User::ROLE_CBT_CENTER_ADMIN,
+                'cbt_center_id',
+                fn () => CbtCenter::query()->create([
+                    'name' => 'CBT '.fake()->unique()->numerify('####'),
+                    'code' => 'CBT-'.fake()->unique()->numerify('####'),
+                    'location' => 'Test',
+                    'contact_person' => 'Manager',
+                    'email' => fake()->unique()->safeEmail(),
+                    'status' => CbtCenter::STATUS_ACTIVE,
+                ]),
+            ],
+            [
+                School::class,
+                User::ROLE_SCHOOL_ADMIN,
+                'school_id',
+                fn () => School::factory()->create(),
+            ],
+            [
+                Center::class,
+                User::ROLE_CENTER_ADMIN,
+                'center_id',
+                fn () => Center::factory()->create(),
+            ],
+        ];
+
+        foreach ($entities as [$model, $role, $foreignKey, $createOwner]) {
+            $owner = $createOwner();
+            OrganizationLicenseAssociation::query()->create([
+                'organization_id' => $owner instanceof Organization ? $owner->id : null,
+                'license_owner_type' => $owner->getMorphClass(),
+                'license_owner_id' => $owner->id,
+                'provider' => 'kernelbridge',
+                'product_code' => 'ALIGNEX',
+                'status' => 'active',
+                'entitlements' => [],
+            ]);
+            $admin = User::factory()->create([
+                'role' => $role,
+                $foreignKey => $owner->id,
+            ]);
+
+            $this->actingAs($admin)
+                ->post('/website-integrations', [
+                    'name' => 'Entity Website',
+                    'platform' => 'php',
+                    'result_webhook_url' => 'https://entity.example.test/webhooks/alignex',
+                ])
+                ->assertRedirect()
+                ->assertSessionHas('client_integration_credentials');
+        }
+
+        $integrations = ClientAppIntegration::query()->get();
+        $this->assertCount(count($entities), $integrations);
+        foreach ($entities as [$model]) {
+            $this->assertSame(1, $integrations->where('owner_type', $model)->count());
+        }
     }
 
     public function test_invalid_revoked_and_cross_organization_credentials_are_rejected(): void

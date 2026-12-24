@@ -40,20 +40,24 @@ type ResultDelivery = {
 };
 
 type Props = {
-    organization: { id: number; name: string };
+    organization?: { id: number; name: string };
+    owner?: { id: number; name: string; type: string };
+    actionBasePath?: string;
     integrations: Integration[];
     deliveries: ResultDelivery[];
     canManage: boolean;
     client_integration_credentials?: Credentials | null;
 };
 
-export default function OrganizationIntegrations({ organization, integrations, deliveries, canManage }: Props) {
+export default function OrganizationIntegrations({ organization, owner, actionBasePath, integrations, deliveries, canManage }: Props) {
+    const entity = owner ?? organization ?? { id: 0, name: 'Entity' };
+    const basePath = actionBasePath ?? `/organizations/${entity.id}/integrations`;
     const { client_integration_credentials: credentials } = usePage<Props>().props;
     const form = useForm({ name: '', platform: '', result_webhook_url: '' });
 
     function createIntegration(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        form.post(`/organizations/${organization.id}/integrations`, {
+        form.post(basePath, {
             preserveScroll: true,
             onSuccess: () => form.reset(),
         });
@@ -61,12 +65,12 @@ export default function OrganizationIntegrations({ organization, integrations, d
 
     return (
         <PortalAppShell title="Client App Integrations">
-            <Head title={`Client App Integrations - ${organization.name}`} />
+            <Head title={`Website Integrations - ${entity.name}`} />
             <section className="mx-auto max-w-5xl">
                 <PageHeader
-                    eyebrow={organization.name}
-                    title="Client App Integrations"
-                    description="Register applications that publish exams to AlignEx. Credentials are shown only when created or rotated."
+                    eyebrow={entity.name}
+                    title="Website Integrations"
+                    description="Generate isolated credentials for a website that publishes exams to this entity. Credentials are shown only when created or rotated."
                 />
 
                 {credentials && (
@@ -183,7 +187,7 @@ export default function OrganizationIntegrations({ organization, integrations, d
                                                     event.preventDefault();
                                                     const formData = new FormData(event.currentTarget);
                                                     router.patch(
-                                                        `/organizations/${organization.id}/integrations/${integration.id}/webhook`,
+                                                        `${basePath}/${integration.id}/webhook`,
                                                         { result_webhook_url: formData.get('result_webhook_url') },
                                                         { preserveScroll: true },
                                                     );
@@ -206,7 +210,7 @@ export default function OrganizationIntegrations({ organization, integrations, d
                                                     type="button"
                                                     variant="secondary"
                                                     onClick={() => router.post(
-                                                        `/organizations/${organization.id}/integrations/${integration.id}/rotate`,
+                                                        `${basePath}/${integration.id}/rotate`,
                                                         {},
                                                         { preserveScroll: true },
                                                     )}
@@ -221,7 +225,7 @@ export default function OrganizationIntegrations({ organization, integrations, d
                                                         onClick={() => {
                                                             if (window.confirm(`Revoke access for ${integration.name}?`)) {
                                                                 router.delete(
-                                                                    `/organizations/${organization.id}/integrations/${integration.id}`,
+                                                                    `${basePath}/${integration.id}`,
                                                                     { preserveScroll: true },
                                                                 );
                                                             }
@@ -272,7 +276,7 @@ export default function OrganizationIntegrations({ organization, integrations, d
                                                 type="button"
                                                 variant="secondary"
                                                 onClick={() => router.post(
-                                                    `/organizations/${organization.id}/integrations/${integration.id}/results/${delivery.id}/retry`,
+                                                    `${basePath}/${integration.id}/results/${delivery.id}/retry`,
                                                     {},
                                                     { preserveScroll: true },
                                                 )}

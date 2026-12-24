@@ -18,13 +18,15 @@ class AuthenticateClientAppIntegration
         }
 
         $integration = ClientAppIntegration::query()
-            ->with('organization:id,name,status')
+            ->with('owner')
             ->where('client_id', $matches[1])
             ->where('status', ClientAppIntegration::STATUS_ACTIVE)
             ->first();
 
         if (! $integration
-            || $integration->organization?->status !== 'active'
+            || ! $integration->owner
+            || $integration->owner->getAttribute('status') !== 'active'
+            || ! app(\App\Services\Licensing\OrganizationLicenseEntitlements::class)->isActive($integration->owner)
             || ! hash_equals($integration->token_hash, hash('sha256', $matches[2]))) {
             abort(401, 'The client integration credential is invalid or inactive.');
         }

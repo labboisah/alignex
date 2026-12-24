@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ClientAppIntegration;
 use App\Models\ClientExamPackage;
+use App\Models\Institution;
 use App\Models\Organization;
 use App\Models\OrganizationLicenseAssociation;
 use App\Models\User;
@@ -160,6 +161,65 @@ class ClientExamPackageTest extends TestCase
         $this->withToken($unrelatedToken)
             ->getJson('/api/integrations/v1/exam-packages/'.$package->package_id.'/'.$package->revision)
             ->assertNotFound();
+    }
+
+    public function test_institution_integration_publishes_exam_data_only_to_its_institution_scope(): void
+    {
+        $institution = Institution::query()->create([
+            'name' => 'Package Institution',
+            'code' => 'PKG-INST',
+            'institution_type' => 'university',
+            'email' => 'package-institution@example.test',
+            'status' => Institution::STATUS_ACTIVE,
+        ]);
+        OrganizationLicenseAssociation::query()->create([
+            'license_owner_type' => Institution::class,
+            'license_owner_id' => $institution->id,
+            'provider' => 'kernelbridge',
+            'product_code' => 'ALIGNEX',
+            'status' => 'active',
+            'entitlements' => [
+                'alignex.limit.max_exams' => 'unlimited',
+                'alignex.limit.max_candidates' => 'unlimited',
+                'alignex.limit.max_exam_candidate' => 'unlimited',
+                'alignex.limit.max_banks' => 'unlimited',
+                'alignex.limit.max_bank_questions' => 'unlimited',
+                'alignex.limit.max_subjects' => 'unlimited',
+            ],
+        ]);
+        $admin = User::factory()->create([
+            'role' => User::ROLE_INSTITUTION_ADMIN,
+            'institution_id' => $institution->id,
+        ]);
+        $issued = app(ClientAppCredentialService::class)->create(
+            $institution,
+            $admin,
+            'Institution website',
+            'php',
+            'https://institution.example.test/webhooks/alignex',
+        );
+        $payload = $this->packagePayload();
+        $payload['package_hash'] = app(ClientExamPackageService::class)->contentHash($payload);
+
+        $this->withToken($issued['token'])
+            ->postJson('/api/integrations/v1/exam-packages', $payload)
+            ->assertCreated();
+
+        $this->assertDatabaseHas('exams', [
+            'institution_id' => $institution->id,
+            'exam_owner_type' => 'institution',
+            'exam_owner_id' => $institution->id,
+        ]);
+        $this->assertDatabaseHas('question_banks', [
+            'institution_id' => $institution->id,
+            'owner_type' => 'institution',
+            'owner_id' => $institution->id,
+        ]);
+        $this->assertDatabaseHas('candidates', [
+            'institution_id' => $institution->id,
+            'owner_type' => 'institution',
+            'owner_id' => $institution->id,
+        ]);
     }
 
     public function test_oversized_package_body_is_rejected_before_validation(): void
@@ -352,6 +412,7 @@ class ClientExamPackageTest extends TestCase
             'status' => 'active',
             'entitlements' => [
                 'alignex.limit.max_exams' => 'unlimited',
+                'alignex.limit.max_candidates' => 'unlimited',
                 'alignex.limit.max_exam_candidate' => 'unlimited',
                 'alignex.limit.max_banks' => 'unlimited',
                 'alignex.limit.max_bank_questions' => 'unlimited',

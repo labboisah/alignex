@@ -45,6 +45,7 @@ use App\Http\Controllers\ServerBenchmarkController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WebsiteIntegrationController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -220,6 +221,22 @@ Route::middleware(['auth', 'portal.user', 'organization.license'])->group(functi
     Route::delete('/organizations/{organization}/integrations/{integration}', [OrganizationClientIntegrationController::class, 'destroy'])
         ->whereNumber('integration')
         ->name('organizations.integrations.destroy');
+    Route::get('/website-integrations', [WebsiteIntegrationController::class, 'index'])
+        ->name('website-integrations.index');
+    Route::post('/website-integrations', [WebsiteIntegrationController::class, 'store'])
+        ->name('website-integrations.store');
+    Route::patch('/website-integrations/{integration}/webhook', [WebsiteIntegrationController::class, 'updateWebhook'])
+        ->whereNumber('integration')
+        ->name('website-integrations.webhook');
+    Route::post('/website-integrations/{integration}/rotate', [WebsiteIntegrationController::class, 'rotate'])
+        ->whereNumber('integration')
+        ->name('website-integrations.rotate');
+    Route::post('/website-integrations/{integration}/results/{delivery}/retry', [WebsiteIntegrationController::class, 'retryResult'])
+        ->whereNumber(['integration', 'delivery'])
+        ->name('website-integrations.results.retry');
+    Route::delete('/website-integrations/{integration}', [WebsiteIntegrationController::class, 'destroy'])
+        ->whereNumber('integration')
+        ->name('website-integrations.destroy');
 
     Route::middleware(['role:super_admin,institution_admin', 'permission:manageSchools'])->group(function (): void {
         Route::get('/institutions', [InstitutionController::class, 'index'])->name('institutions.index');

@@ -95,42 +95,49 @@ class ClientExamPackageService
      */
     private function importPackage(ClientAppIntegration $integration, array $payload, string $contentHash): ClientExamPackage
     {
-        $organization = $integration->organization;
-        abort_unless($organization && $organization->status === 'active', 403, 'The integration organization is inactive.');
-        $creator = $integration->creator
-            ?? $organization->users()->where('role', User::ROLE_ORGANIZATION_ADMIN)->first()
-            ?? User::query()->where('role', User::ROLE_SUPER_ADMIN)->first();
+        $owner = $integration->owner;
+        abort_unless($owner, 403, 'The integration owner is unavailable.');
+        app(ClientAppOwnerService::class)->assertActiveLicense($owner);
+        $creator = $integration->creator ?? User::query()->where('role', User::ROLE_SUPER_ADMIN)->first();
         if (! $creator) {
             throw ValidationException::withMessages([
-                'integration' => 'An active AlignEx administrator is required before this organization can publish exams.',
+                'integration' => 'An active AlignEx administrator is required before this entity can publish exams.',
             ]);
         }
+        $ownerService = app(ClientAppOwnerService::class);
+        $subjectOwnerAttributes = $ownerService->ownershipAttributes($owner, 'subjects');
+        $bankOwnerAttributes = $ownerService->ownershipAttributes($owner, 'question_banks');
+        $examOwnerAttributes = [
+            ...$ownerService->ownershipAttributes($owner, 'exams'),
+            ...$ownerService->examOwnershipAttributes($owner),
+        ];
+        $candidateOwnerAttributes = $ownerService->ownershipAttributes($owner, 'candidates');
 
         $limits = app(EntitlementLimitService::class);
-        $limits->lockOwner($organization);
+        $limits->lockOwner($owner);
         $limits->assertWithinOwnerLimit(
-            $organization,
+            $owner,
             'max_exams',
-            $limits->countForOwnerInCurrentCalendarMonth($organization, Exam::class, 'max_exams'),
+            $limits->countForOwnerInCurrentCalendarMonth($owner, Exam::class, 'max_exams'),
             attribute: 'exam',
             resource: 'exams',
         );
         $limits->assertWithinOwnerLimit(
-            $organization,
+            $owner,
             'max_banks',
-            $limits->countForOwnerInCurrentCalendarMonth($organization, QuestionBank::class, 'max_banks'),
+            $limits->countForOwnerInCurrentCalendarMonth($owner, QuestionBank::class, 'max_banks'),
             attribute: 'package_id',
             resource: 'question banks',
         );
         $limits->assertWithinOwnerLimit(
-            $organization,
+            $owner,
             'max_subjects',
-            $limits->countForOwner($organization, Subject::class),
+            $limits->countForOwner($owner, Subject::class),
             attribute: 'package_id',
             resource: 'subjects',
         );
         $limits->assertWithinOwnerLimit(
-            $organization,
+            $owner,
             'max_exam_candidate',
             0,
             count($payload['candidates']),
@@ -138,12 +145,12 @@ class ClientExamPackageService
             'candidates per exam',
         );
         $limits->assertCandidateCount(
-            $organization,
-            $limits->countForOwnerInCurrentCalendarMonth($organization, Candidate::class, 'max_candidates'),
+            $owner,
+            $limits->countForOwnerInCurrentCalendarMonth($owner, Candidate::class, 'max_candidates'),
             count($payload['candidates']),
         );
         $limits->assertWithinOwnerLimit(
-            $organization,
+            $owner,
             'max_bank_questions',
             0,
             count($payload['questions']),
@@ -184,18 +191,14 @@ class ClientExamPackageService
             ['name' => 'General', 'status' => ExamType::STATUS_ACTIVE],
         );
         $subject = Subject::query()->create([
-            'owner_type' => Exam::OWNER_ORGANIZATION,
-            'owner_id' => $organization->id,
-            'organization_id' => $organization->id,
+            ...$subjectOwnerAttributes,
             'name' => $examData['title'],
             'code' => 'EXT-S-'.substr($packageCode, 0, 12),
             'description' => 'Questions imported from a client app package.',
             'status' => Subject::STATUS_ACTIVE,
         ]);
         $bank = QuestionBank::query()->create([
-            'owner_type' => Exam::OWNER_ORGANIZATION,
-            'owner_id' => $organization->id,
-            'organization_id' => $organization->id,
+            ...$bankOwnerAttributes,
             'subject_id' => $subject->id,
             'created_by' => $creator->id,
             'name' => $examData['title'].' package revision '.$payload['revision'],
@@ -204,11 +207,7 @@ class ClientExamPackageService
             'status' => QuestionBank::STATUS_ACTIVE,
         ]);
         $exam = Exam::query()->create([
-            'organization_id' => $organization->id,
-            'owner_type' => Exam::OWNER_ORGANIZATION,
-            'owner_id' => $organization->id,
-            'exam_owner_type' => Exam::OWNER_ORGANIZATION,
-            'exam_owner_id' => $organization->id,
+            ...$examOwnerAttributes,
             'exam_type_id' => $examType->id,
             'question_bank_id' => $bank->id,
             'created_by' => $creator->id,
@@ -299,7 +298,7 @@ class ClientExamPackageService
         ]);
 
         foreach ($payload['candidates'] as $candidateData) {
-            $candidate = $this->candidateForPackage($integration, $organization->id, $candidateData);
+            $candidate = $this->candidateForPackage($integration, $candidateOwnerAttributes, $candidateData);
             $exam->candidates()->syncWithoutDetaching([
                 $candidate->id => ['status' => ExamParticipant::STATUS_ASSIGNED],
             ]);
@@ -372,7 +371,11 @@ class ClientExamPackageService
     /**
      * @param  array<string, mixed>  $data
      */
-    private function candidateForPackage(ClientAppIntegration $integration, int $organizationId, array $data): Candidate
+    private function candidateForPackage(
+        ClientAppIntegration $integration,
+        array $ownerAttributes,
+        array $data,
+    ): Candidate
     {
         $mapping = ClientAppCandidateMapping::query()
             ->where('client_app_integration_id', $integration->id)
@@ -397,9 +400,7 @@ class ClientExamPackageService
         }
 
         $candidate = Candidate::query()->create([
-            'organization_id' => $organizationId,
-            'owner_type' => Exam::OWNER_ORGANIZATION,
-            'owner_id' => $organizationId,
+            ...$ownerAttributes,
             'candidate_number' => 'EXT'.$integration->id.'-'.strtoupper(substr(hash('sha256', $data['external_id']), 0, 20)),
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],

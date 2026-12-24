@@ -27,6 +27,7 @@ class OrganizationClientIntegrationController extends Controller
                 'id' => $organization->id,
                 'name' => $organization->name,
             ],
+            'actionBasePath' => "/organizations/{$organization->id}/integrations",
             'integrations' => $organization->clientAppIntegrations()
                 ->latest()
                 ->get([

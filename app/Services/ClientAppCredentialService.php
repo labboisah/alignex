@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\ClientAppIntegration;
-use App\Models\Organization;
+use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -12,12 +12,15 @@ class ClientAppCredentialService
     /**
      * @return array{integration: ClientAppIntegration, token: string, webhook_secret: string}
      */
-    public function create(Organization $organization, User $creator, string $name, ?string $platform, string $resultWebhookUrl): array
+    public function create(Model $owner, User $creator, string $name, ?string $platform, string $resultWebhookUrl): array
     {
         $clientId = (string) Str::uuid();
         $secret = Str::random(64);
         $webhookSecret = Str::random(64);
-        $integration = $organization->clientAppIntegrations()->create([
+        $integration = ClientAppIntegration::query()->create([
+            'organization_id' => $owner instanceof \App\Models\Organization ? $owner->getKey() : null,
+            'owner_type' => $owner->getMorphClass(),
+            'owner_id' => $owner->getKey(),
             'created_by' => $creator->id,
             'client_id' => $clientId,
             'name' => $name,

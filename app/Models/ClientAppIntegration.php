@@ -7,8 +7,9 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-#[Fillable(['organization_id', 'created_by', 'client_id', 'name', 'platform', 'result_webhook_url', 'token_hash', 'token_prefix', 'webhook_secret', 'scopes', 'status', 'last_used_at', 'revoked_at'])]
+#[Fillable(['organization_id', 'owner_type', 'owner_id', 'created_by', 'client_id', 'name', 'platform', 'result_webhook_url', 'token_hash', 'token_prefix', 'webhook_secret', 'scopes', 'status', 'last_used_at', 'revoked_at'])]
 #[Hidden(['token_hash', 'webhook_secret'])]
 class ClientAppIntegration extends Model
 {
@@ -35,6 +36,11 @@ class ClientAppIntegration extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     public function creator(): BelongsTo
