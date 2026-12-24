@@ -155,7 +155,8 @@ export default function ClientIntegrationGuide() {
                             Keep your candidates, questions, and exam authoring in your own application. Publish a ready exam to AlignEx for secure online delivery, then receive signed results back on your server.
                         </p>
                         <div className="mt-6 flex flex-wrap gap-3">
-                            <a href="#setup" className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primaryDark">Follow integration steps <ArrowRight className="h-4 w-4" /></a>
+                            <a href="#laravel-sdk" className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primaryDark">Laravel package setup <ArrowRight className="h-4 w-4" /></a>
+                            <a href="#direct-api" className="inline-flex items-center gap-2 rounded-md border border-border bg-white px-4 py-2 text-sm font-semibold text-slateDark hover:bg-slate-50">Other server stacks</a>
                             <a href="#api" className="inline-flex items-center gap-2 rounded-md border border-border bg-white px-4 py-2 text-sm font-semibold text-slateDark hover:bg-slate-50">API endpoints</a>
                         </div>
                     </div>
@@ -163,10 +164,84 @@ export default function ClientIntegrationGuide() {
 
                 <section className="mx-auto max-w-5xl space-y-5 px-6 py-10 lg:px-8">
                     <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
-                        <strong>Current scope:</strong> Online delivery through a client-pushed exam package. The client website does not need an AlignEx SDK or AlignEx database tables. Offline Center Server fetching and synchronization are not available in this milestone.
+                        <strong>Integration model:</strong> Your website remains the system of record. Laravel 12/13 sites can use the AlignEx Laravel package, which adds its own <code>alignex_*</code> tables without rewriting your existing schema. Other server stacks can integrate directly with the live API using the procedure below; maintained Node.js and Python SDKs are not available yet. Offline Center Server fetching and synchronization are outside this integration.
                     </div>
 
-                    <div id="setup" className="scroll-mt-24 space-y-5">
+                    <section id="laravel-sdk" className="scroll-mt-24 space-y-5">
+                        <div>
+                            <h2 className="text-2xl font-bold text-primaryDark">Laravel package implementation procedure</h2>
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                                The package provides Laravel-side schema, assessment administration, publishing, candidate launch, and signed result handling. It is currently distributed from GitHub as a development release and is not production-certified. It supports PHP 8.2+ with Laravel 12 or 13; automated database tests currently cover SQLite only.
+                            </p>
+                        </div>
+
+                        <StepCard number={1} title="Install the package">
+                            <p>Add the package repository to your host application's <code>composer.json</code>, then install the current development branch. A stable Packagist release is not available yet.</p>
+                            <CodeBlock language="json">{`{
+  "repositories": [
+    {
+      "type": "vcs",
+      "url": "https://github.com/labboisah/alignex-package"
+    }
+  ]
+}`}</CodeBlock>
+                            <CodeBlock>{`composer require alignex/laravel:dev-main`}</CodeBlock>
+                            <p><a className="font-semibold text-primary hover:underline" href="https://github.com/labboisah/alignex-package/tree/main/packages/laravel" target="_blank" rel="noreferrer">View the Laravel package README and source.</a></p>
+                        </StepCard>
+
+                        <StepCard number={2} title="Register credentials and the result callback">
+                            <p>In the AlignEx entity's Website Integrations page, create a client app, select PHP, and enter the public HTTPS callback URL <code>https://your-site.example/api/alignex/webhooks/results</code>. The Laravel package registers this endpoint by default. Copy the generated environment block immediately; the bearer token and signing secret are shown only once.</p>
+                            <p>An active license with the API integration entitlement is required. AlignEx enforces this entitlement server-side. If you change the package's webhook path, update the registered callback URL to match.</p>
+                        </StepCard>
+
+                        <StepCard number={3} title="Configure secrets and install the package schema">
+                            <p>Place the credentials in the host application's server-side environment, then publish and review the package config and migrations before running them.</p>
+                            <CodeBlock language="dotenv">{`ALIGNEX_BASE_URL=https://your-alignex-host
+ALIGNEX_CLIENT_TOKEN=<client_id>.<secret>
+ALIGNEX_WEBHOOK_SECRET=<webhook-secret>`}</CodeBlock>
+                            <CodeBlock>{`php artisan vendor:publish --tag=alignex-config
+php artisan vendor:publish --tag=alignex-migrations
+php artisan migrate`}</CodeBlock>
+                            <p>The migrations create package-owned <code>alignex_*</code> tables; they do not alter or replace your application's existing tables. Use a fixed tenant key for a single-tenant site, or configure a server-side tenant resolver for a multi-tenant site. Never accept tenant identity from candidate or form input.</p>
+                            <p>After configuring the environment, verify the credentials against the live integration identity endpoint:</p>
+                            <CodeBlock>{`curl --fail-with-body \\
+  -H "Authorization: Bearer \${ALIGNEX_CLIENT_TOKEN}" \\
+  -H "Accept: application/json" \\
+  "\${ALIGNEX_BASE_URL}/api/integrations/v1/me"`}</CodeBlock>
+                        </StepCard>
+
+                        <StepCard number={4} title="Secure and use the assessment administration UI">
+                            <p>The optional package UI is available at <code>/alignex</code> and uses AlignEx branding by default. It supports brand name, logo, and color overrides. Restrict it to authorized assessment administrators in the published <code>config/alignex.php</code>; the default middleware only requires an authenticated user. You may instead keep your host's own assessment UI and call the package's server-side services.</p>
+                            <CodeBlock language="php">{`'admin' => [
+    'enabled' => true,
+    'prefix' => 'alignex',
+    'middleware' => ['web', 'auth', 'can:manage-assessments'],
+],`}</CodeBlock>
+                            <p>Use the UI to manage subjects, question banks, candidates, questions/options, exams, and fixed papers; then publish, refresh status, and launch eligible candidates. An accepted package is an immutable snapshot: content changes require a new revision, and AlignEx may reject it based on the exam's current state.</p>
+                        </StepCard>
+
+                        <StepCard number={5} title="Process results and verify delivery">
+                            <p>Run a Laravel queue worker with <code>php artisan queue:work</code>. Register a listener for <code>AlignEx\Laravel\Events\AlignExResultReceived</code> to apply each result to your own records, using <code>$event-&gt;eventId</code> as an idempotency key. The package verifies the signature, stores the event in its durable inbox, queues processing, and acknowledges it with AlignEx; your listener should handle retries without duplicating business-side effects.</p>
+                            <CodeBlock language="php">{`use Illuminate\\Support\\Facades\\Schedule;
+
+Schedule::command('alignex:results:retry-pending')
+    ->everyMinute()
+    ->withoutOverlapping();`}</CodeBlock>
+                            <p>Keep the Laravel scheduler running. In staging, verify credentials, publish a test package, launch a test candidate, and confirm the result appears in your host records and is acknowledged in AlignEx's delivery history. Configure host-native listener registration and queue handling for your application's Laravel version.</p>
+                        </StepCard>
+
+                        <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+                            <strong>Current package limits:</strong> MySQL and other database drivers are not release-certified. Post-publication rescheduling, per-candidate extra time/time adjustment, and integrated supervision are not supported by the current AlignEx API/package.
+                        </div>
+                    </section>
+
+                    <div id="direct-api" className="scroll-mt-24 space-y-5">
+                        <div>
+                            <h2 className="text-2xl font-bold text-primaryDark">Direct API integration for other server stacks</h2>
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                                For non-Laravel websites, implement these server-side procedures using the live API. Your application must provide its own schema, authorization, validation, durable result inbox, idempotency, retries, and administration UI. Never call AlignEx with integration credentials from browser code.
+                            </p>
+                        </div>
                         <StepCard number={1} title="Register a client app">
                             <p>An AlignEx organization, institution, school, or center administrator creates a website integration from the Website Integrations page for that entity and registers your HTTPS result-webhook URL. Credentials are isolated per entity. Copy the ready-to-use server environment block containing the AlignEx base URL, bearer token, and webhook secret; the token and secret will not be shown again.</p>
                             <p>Store secrets only on your backend. Do not place them in browser JavaScript, candidate links, logs, or source control. Credential rotation replaces both secrets.</p>

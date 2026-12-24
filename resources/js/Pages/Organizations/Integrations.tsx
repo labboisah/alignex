@@ -108,6 +108,17 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                     description="Generate isolated credentials for a website that publishes exams to this entity. Credentials are shown only when created or rotated."
                 />
 
+                <div className="mb-6 rounded-md border border-border bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-semibold text-slateDark">Integration and implementation procedures</h2>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">
+                        Use the Laravel package for Laravel 12/13 websites, or follow the direct API procedure for another server stack. An active license with the API integration entitlement is required.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold">
+                        <a href="/documentation/client-integration#laravel-sdk" className="text-primary hover:underline">Laravel package setup</a>
+                        <a href="/documentation/client-integration#direct-api" className="text-primary hover:underline">Other server stacks</a>
+                    </div>
+                </div>
+
                 {credentials && (
                     <div className="mb-6 space-y-3">
                         <AlertBanner
