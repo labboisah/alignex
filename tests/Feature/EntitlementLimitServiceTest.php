@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\Institution;
+use App\Models\Exam;
+use App\Models\Candidate;
 use App\Models\Organization;
 use App\Models\OrganizationLicenseAssociation;
 use App\Models\QuestionBank;
 use App\Models\User;
 use App\Services\EntitlementLimitService;
 use App\Services\PlanFeatureService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -89,5 +92,79 @@ class EntitlementLimitServiceTest extends TestCase
         $this->assertNull(app(PlanFeatureService::class)->limitForOwner($organization, 'max_courses'));
 
         app(EntitlementLimitService::class)->assertWithinOwnerLimit($organization, 'max_courses', 100, 500);
+    }
+
+    public function test_exam_usage_only_counts_the_current_calendar_month(): void
+    {
+        $organization = Organization::factory()->create();
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 12:00:00', 'UTC'));
+
+        try {
+            Exam::factory()->create([
+                'organization_id' => $organization->id,
+                'created_at' => '2026-11-30 22:59:59',
+                'updated_at' => '2026-11-30 22:59:59',
+            ]);
+            Exam::factory()->create([
+                'organization_id' => $organization->id,
+                'created_at' => '2026-11-30 23:00:00',
+                'updated_at' => '2026-11-30 23:00:00',
+            ]);
+
+            $limits = app(EntitlementLimitService::class);
+
+            $this->assertSame(
+                1,
+                $limits->countForOwnerInCurrentCalendarMonth(
+                    $organization,
+                    Exam::class,
+                    'max_exams',
+                ),
+            );
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_candidate_and_question_bank_usage_only_count_the_current_calendar_month(): void
+    {
+        $organization = Organization::factory()->create();
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 12:00:00', 'UTC'));
+
+        try {
+            Candidate::factory()->create([
+                'organization_id' => $organization->id,
+                'created_at' => '2026-11-30 22:59:59',
+                'updated_at' => '2026-11-30 22:59:59',
+            ]);
+            Candidate::factory()->create([
+                'organization_id' => $organization->id,
+                'created_at' => '2026-12-01 00:30:00',
+                'updated_at' => '2026-12-01 00:30:00',
+            ]);
+
+            QuestionBank::factory()->create([
+                'owner_type' => 'organization',
+                'owner_id' => $organization->id,
+                'organization_id' => $organization->id,
+                'created_at' => '2026-12-02 00:30:00',
+                'updated_at' => '2026-12-02 00:30:00',
+            ]);
+
+            $limits = app(EntitlementLimitService::class);
+
+            $this->assertSame(
+                1,
+                $limits->countForOwnerInCurrentCalendarMonth($organization, Candidate::class, 'max_candidates'),
+            );
+            $this->assertSame(
+                1,
+                $limits->countForOwnerInCurrentCalendarMonth($organization, QuestionBank::class, 'max_banks'),
+            );
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 }

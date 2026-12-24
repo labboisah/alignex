@@ -103,7 +103,7 @@ export default function Pricing({ plans }: { plans: { data: PricingPlan[] } }) {
                                     </div>
                                 </div>
                                 <Button asChild variant={plan.is_featured ? 'default' : 'secondary'} className="mt-6 w-full">
-                                    <Link href={`/register-admin?plan=${plan.slug}`}>{plan.cta_label}</Link>
+                                    <Link href="/register-admin">{plan.cta_label}</Link>
                                 </Button>
                             </div>
                         ))}

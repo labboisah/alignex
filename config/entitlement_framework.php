@@ -144,6 +144,21 @@ return [
             'unit' => 'exams',
             'scope' => 'organization',
             'description' => 'Maximum exams the organization may create.',
+            'period' => [
+                'unit' => 'month',
+                'reset' => 'calendar',
+                'time_zone' => config('app.timezone', 'UTC'),
+            ],
+        ],
+        'alignex.limit.max_candidates' => [
+            'unit' => 'candidates',
+            'scope' => 'organization',
+            'description' => 'Maximum candidates the organization may create each calendar month.',
+            'period' => [
+                'unit' => 'month',
+                'reset' => 'calendar',
+                'time_zone' => config('app.timezone', 'UTC'),
+            ],
         ],
         'alignex.limit.max_exam_candidate' => [
             'unit' => 'candidates',
@@ -154,11 +169,21 @@ return [
             'unit' => 'question_banks',
             'scope' => 'organization',
             'description' => 'Maximum question banks the organization may create.',
+            'period' => [
+                'unit' => 'month',
+                'reset' => 'calendar',
+                'time_zone' => config('app.timezone', 'UTC'),
+            ],
         ],
         'alignex.limit.max_bank_questions' => [
             'unit' => 'questions',
             'scope' => 'question_bank',
             'description' => 'Maximum questions assignable to one question bank.',
+            'period' => [
+                'unit' => 'month',
+                'reset' => 'calendar',
+                'time_zone' => config('app.timezone', 'UTC'),
+            ],
         ],
         'alignex.limit.max_subjects' => [
             'unit' => 'subjects',

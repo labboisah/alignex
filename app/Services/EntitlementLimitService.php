@@ -15,6 +15,7 @@ use App\Models\School;
 use App\Models\SecondarySchool;
 use App\Models\User;
 use App\Services\Licensing\OrganizationLicenseEntitlements;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Support\Facades\DB;
@@ -112,6 +113,17 @@ class EntitlementLimitService
         return $this->countForOwner($owner, $modelClass, $scope);
     }
 
+    public function countForUserScopeInCurrentCalendarMonth(User $user, string $modelClass, string $key, ?\Closure $scope = null): int
+    {
+        $owner = app(PlanFeatureService::class)->limitOwnerForUser($user);
+
+        if (! $owner) {
+            return 0;
+        }
+
+        return $this->countForOwnerInCurrentCalendarMonth($owner, $modelClass, $key, $scope);
+    }
+
     /**
      * @param  class-string<EloquentModel>  $modelClass
      */
@@ -120,6 +132,37 @@ class EntitlementLimitService
         $owner = app(PlanFeatureService::class)->limitOwnerForOwner($owner) ?? $owner;
         $query = $modelClass::query();
         $this->applyOwnerScope($query, $owner);
+
+        if ($scope) {
+            $scope($query);
+        }
+
+        return $query->count();
+    }
+
+    /**
+     * @param  class-string<EloquentModel>  $modelClass
+     */
+    public function countForOwnerInCurrentCalendarMonth(
+        EloquentModel $owner,
+        string $modelClass,
+        string $key,
+        ?\Closure $scope = null,
+    ): int {
+        $owner = app(PlanFeatureService::class)->limitOwnerForOwner($owner) ?? $owner;
+        $query = $modelClass::query();
+        $this->applyOwnerScope($query, $owner);
+
+        $definitions = (array) config('entitlement_framework.limit_capabilities', []);
+        $definition = $definitions['alignex.limit.'.ltrim($key, '.')] ?? [];
+        $period = (array) ($definition['period'] ?? []);
+        $timezone = (string) ($period['time_zone'] ?? config('app.timezone', 'UTC'));
+        $now = CarbonImmutable::now($timezone);
+        $start = $now->startOfMonth()->setTimezone('UTC');
+        $end = $now->addMonthNoOverflow()->startOfMonth()->setTimezone('UTC');
+
+        $query->where('created_at', '>=', $start->format('Y-m-d H:i:s'))
+            ->where('created_at', '<', $end->format('Y-m-d H:i:s'));
 
         if ($scope) {
             $scope($query);
@@ -185,6 +228,35 @@ class EntitlementLimitService
             'question_bank_id',
             'questions in this question bank',
         );
+    }
+
+    public function assertCandidateCount(EloquentModel $owner, int $current, int $requested = 1): void
+    {
+        $this->assertOwnerLimit(
+            $owner,
+            'max_candidates',
+            $current,
+            $requested,
+            'candidate',
+            'candidates per calendar month',
+        );
+    }
+
+    public function countForQuestionBankInCurrentCalendarMonth(QuestionBank $questionBank): int
+    {
+        $model = $questionBank->questions();
+        $definitions = (array) config('entitlement_framework.limit_capabilities', []);
+        $definition = $definitions['alignex.limit.max_bank_questions'] ?? [];
+        $period = (array) ($definition['period'] ?? []);
+        $timezone = (string) ($period['time_zone'] ?? config('app.timezone', 'UTC'));
+        $now = CarbonImmutable::now($timezone);
+        $start = $now->startOfMonth()->setTimezone('UTC');
+        $end = $now->addMonthNoOverflow()->startOfMonth()->setTimezone('UTC');
+
+        return $model
+            ->where('created_at', '>=', $start->format('Y-m-d H:i:s'))
+            ->where('created_at', '<', $end->format('Y-m-d H:i:s'))
+            ->count();
     }
 
     public function lockOwner(?EloquentModel $owner): void

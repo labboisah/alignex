@@ -325,7 +325,7 @@ class ExamController extends Controller
                 $limits->assertWithinOwnerLimit(
                     $owner,
                     'max_exams',
-                    $limits->countForOwner($owner, Exam::class),
+                    $limits->countForOwnerInCurrentCalendarMonth($owner, Exam::class, 'max_exams'),
                     attribute: 'exam',
                     resource: 'exams',
                 );

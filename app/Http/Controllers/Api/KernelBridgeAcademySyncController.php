@@ -124,7 +124,7 @@ final class KernelBridgeAcademySyncController extends Controller
                 $limits->assertWithinOwnerLimit(
                     $organization,
                     'max_exams',
-                    $limits->countForOwner($organization, Exam::class),
+                    $limits->countForOwnerInCurrentCalendarMonth($organization, Exam::class, 'max_exams'),
                     attribute: 'exam',
                     resource: 'exams',
                 );

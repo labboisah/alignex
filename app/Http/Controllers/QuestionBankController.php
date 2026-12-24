@@ -419,7 +419,7 @@ class QuestionBankController extends Controller
                 $limits->assertWithinOwnerLimit(
                     $owner,
                     'max_banks',
-                    $limits->countForOwner($owner, QuestionBank::class),
+                    $limits->countForOwnerInCurrentCalendarMonth($owner, QuestionBank::class, 'max_banks'),
                     attribute: 'name',
                     resource: 'question banks',
                 );
@@ -432,7 +432,7 @@ class QuestionBankController extends Controller
             $limits->assertWithinLimit(
                 $user,
                 'max_banks',
-                $limits->countForUserScope($user, QuestionBank::class),
+                $limits->countForUserScopeInCurrentCalendarMonth($user, QuestionBank::class, 'max_banks'),
                 attribute: 'name',
                 resource: 'question banks',
             );

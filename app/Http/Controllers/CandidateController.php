@@ -132,6 +132,17 @@ class CandidateController extends Controller
         $failed = [];
         $duplicates = [];
         $seen = [];
+        $limits = app(EntitlementLimitService::class);
+        $owner = $limits->ownerForAttributes($tenant);
+        if ($owner) {
+            $limits->withinOwnerScope($owner, function () use ($limits, $owner, $rows): void {
+                $limits->assertCandidateCount(
+                    $owner,
+                    $limits->countForOwnerInCurrentCalendarMonth($owner, Candidate::class, 'max_candidates'),
+                    count($rows),
+                );
+            });
+        }
 
         foreach ($rows as $index => $row) {
             $line = $index + 2;
@@ -329,7 +340,26 @@ class CandidateController extends Controller
             'status' => $data['status'],
         ];
 
-        $candidate ? $candidate->update($payload) : $candidate = Candidate::create($payload);
+        if ($candidate) {
+            $candidate->update($payload);
+
+            return $candidate;
+        }
+
+        $candidate = DB::transaction(function () use ($payload, $tenant): Candidate {
+            $limits = app(EntitlementLimitService::class);
+            $owner = $limits->ownerForAttributes($tenant);
+
+            if ($owner) {
+                $limits->lockOwner($owner);
+                $limits->assertCandidateCount(
+                    $owner,
+                    $limits->countForOwnerInCurrentCalendarMonth($owner, Candidate::class, 'max_candidates'),
+                );
+            }
+
+            return Candidate::create($payload);
+        });
 
         return $candidate;
     }

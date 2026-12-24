@@ -167,7 +167,8 @@ class PlanFeatureService
             return app(OrganizationLicenseEntitlements::class)->limit($license, $key);
         }
 
-        $value = data_get($this->planForOwner($owner)?->limits ?? [], $key);
+        $planLimitKey = $key === 'max_exams' ? 'max_exams_per_month' : $key;
+        $value = data_get($this->planForOwner($owner)?->limits ?? [], $planLimitKey);
 
         return is_numeric($value) ? (int) $value : null;
     }

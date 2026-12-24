@@ -31,7 +31,6 @@ class AdminRegistrationApprovalService
                         'name' => $registration->entity_name,
                         'code' => $registration->entity_code,
                         'contact_person' => $registration->contact_person,
-                        'pricing_plan_id' => $registration->pricing_plan_id,
                         'email' => $registration->entity_email,
                         'phone' => $registration->phone,
                         'address' => $registration->address,
@@ -210,7 +209,6 @@ class AdminRegistrationApprovalService
             'phone' => $registration->phone,
             'email' => $registration->entity_email,
             'status' => School::STATUS_ACTIVE,
-            'pricing_plan_id' => $registration->pricing_plan_id,
         ];
     }
 
@@ -242,7 +240,6 @@ class AdminRegistrationApprovalService
             'phone' => $registration->phone,
             'address' => $registration->address ?: $registration->location,
             'status' => SecondarySchool::STATUS_ACTIVE,
-            'pricing_plan_id' => $registration->pricing_plan_id,
         ];
     }
 
@@ -252,7 +249,6 @@ class AdminRegistrationApprovalService
             'name' => $registration->entity_name,
             'code' => $registration->entity_code,
             'organization_id' => null,
-            'pricing_plan_id' => $registration->pricing_plan_id,
             'location' => $registration->location ?: $registration->address ?: 'Not specified',
             'capacity' => $registration->capacity ?? 0,
             'contact_person' => $registration->contact_person,
@@ -285,7 +281,6 @@ class AdminRegistrationApprovalService
                 'name' => $registration->entity_name,
                 'code' => $registration->entity_code,
                 'contact_person' => $registration->contact_person,
-                'pricing_plan_id' => $registration->pricing_plan_id,
                 'email' => $registration->entity_email,
                 'phone' => $registration->phone,
                 'address' => $registration->address,

@@ -111,14 +111,14 @@ class ClientExamPackageService
         $limits->assertWithinOwnerLimit(
             $organization,
             'max_exams',
-            $limits->countForOwner($organization, Exam::class),
+            $limits->countForOwnerInCurrentCalendarMonth($organization, Exam::class, 'max_exams'),
             attribute: 'exam',
             resource: 'exams',
         );
         $limits->assertWithinOwnerLimit(
             $organization,
             'max_banks',
-            $limits->countForOwner($organization, QuestionBank::class),
+            $limits->countForOwnerInCurrentCalendarMonth($organization, QuestionBank::class, 'max_banks'),
             attribute: 'package_id',
             resource: 'question banks',
         );
@@ -136,6 +136,11 @@ class ClientExamPackageService
             count($payload['candidates']),
             'candidates',
             'candidates per exam',
+        );
+        $limits->assertCandidateCount(
+            $organization,
+            $limits->countForOwnerInCurrentCalendarMonth($organization, Candidate::class, 'max_candidates'),
+            count($payload['candidates']),
         );
         $limits->assertWithinOwnerLimit(
             $organization,

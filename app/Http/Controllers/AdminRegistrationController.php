@@ -6,9 +6,7 @@ use App\Http\Requests\ReviewAdminRegistrationRequest;
 use App\Http\Requests\StoreAdminRegistrationRequest;
 use App\Http\Requests\UpdateAdminRegistrationRequest;
 use App\Http\Resources\AdminRegistrationRequestResource;
-use App\Http\Resources\PricingPlanResource;
 use App\Models\AdminRegistrationRequest;
-use App\Models\PricingPlan;
 use App\Services\AdminRegistrationApprovalService;
 use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Http\RedirectResponse;
@@ -23,8 +21,6 @@ class AdminRegistrationController extends Controller
     {
         return Inertia::render('AdminRegistrations/Create', [
             'entityTypes' => $this->entityTypes(),
-            'plans' => $this->registrationPlans(),
-            'selectedPlan' => request('plan'),
         ]);
     }
 
@@ -53,7 +49,6 @@ class AdminRegistrationController extends Controller
         return Inertia::render('AdminRegistrations/Index', [
             'registrations' => AdminRegistrationRequestResource::collection(
                 AdminRegistrationRequest::query()
-                    ->with('pricingPlan')
                     ->latest()
                     ->get()
             ),
@@ -63,7 +58,7 @@ class AdminRegistrationController extends Controller
     public function show(AdminRegistrationRequest $adminRegistration): Response
     {
         return Inertia::render('AdminRegistrations/Show', [
-            'registration' => AdminRegistrationRequestResource::make($adminRegistration->load('pricingPlan')),
+            'registration' => AdminRegistrationRequestResource::make($adminRegistration),
         ]);
     }
 
@@ -75,9 +70,8 @@ class AdminRegistrationController extends Controller
         ], true), 403);
 
         return Inertia::render('AdminRegistrations/Edit', [
-            'registration' => AdminRegistrationRequestResource::make($adminRegistration->load('pricingPlan')),
+            'registration' => AdminRegistrationRequestResource::make($adminRegistration),
             'entityTypes' => $this->entityTypes(),
-            'plans' => $this->registrationPlans(includeInactive: true),
         ]);
     }
 
@@ -198,27 +192,4 @@ class AdminRegistrationController extends Controller
         }
     }
 
-    /**
-     * @return array<int, array{id: int, slug: string, name: string, label: string, description: string}>
-     */
-    private function registrationPlans(bool $includeInactive = false): array
-    {
-        return PricingPlan::query()
-            ->when(! $includeInactive, fn ($query) => $query->where('is_active', true))
-            ->ordered()
-            ->get()
-            ->map(function (PricingPlan $plan): array {
-                $resource = PricingPlanResource::make($plan)->toArray(request());
-
-                return [
-                    'id' => $plan->id,
-                    'slug' => $plan->slug,
-                    'name' => $plan->name,
-                    'label' => $resource['formatted_price'].' '.$resource['billing_label'],
-                    'description' => $plan->description,
-                ];
-            })
-            ->values()
-            ->all();
-    }
 }

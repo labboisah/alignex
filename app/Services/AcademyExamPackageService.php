@@ -72,6 +72,17 @@ class AcademyExamPackageService
             $limits = app(EntitlementLimitService::class);
             $limits->lockOwner($organization);
 
+            $existingCandidate = Candidate::query()
+                ->where('organization_id', $organization->id)
+                ->where('candidate_number', $candidateData['candidate_number'])
+                ->exists();
+            if (! $existingCandidate) {
+                $limits->assertCandidateCount(
+                    $organization,
+                    $limits->countForOwnerInCurrentCalendarMonth($organization, Candidate::class, 'max_candidates'),
+                );
+            }
+
             $candidate = Candidate::query()->updateOrCreate(
                 [
                     'organization_id' => $organization->id,
@@ -109,7 +120,7 @@ class AcademyExamPackageService
                 $limits->assertWithinOwnerLimit(
                     $organization,
                     'max_exams',
-                    $limits->countForOwner($organization, Exam::class),
+                    $limits->countForOwnerInCurrentCalendarMonth($organization, Exam::class, 'max_exams'),
                     attribute: 'exam',
                     resource: 'exams',
                 );
@@ -185,7 +196,7 @@ class AcademyExamPackageService
                 $limits->assertWithinOwnerLimit(
                     $organization,
                     'max_banks',
-                    $limits->countForOwner($organization, QuestionBank::class),
+                    $limits->countForOwnerInCurrentCalendarMonth($organization, QuestionBank::class, 'max_banks'),
                     attribute: 'package_id',
                     resource: 'question banks',
                 );
@@ -248,7 +259,7 @@ class AcademyExamPackageService
             $limits->assertWithinOwnerLimit(
                 $organization,
                 'max_bank_questions',
-                $bank->questions()->count(),
+                $limits->countForQuestionBankInCurrentCalendarMonth($bank),
                 count(array_diff($externalQuestionIds, $existingExternalQuestionIds)),
                 'questions',
                 'questions in this question bank',

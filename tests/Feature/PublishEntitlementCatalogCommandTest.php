@@ -30,6 +30,7 @@ class PublishEntitlementCatalogCommandTest extends TestCase
         $this->assertEqualsCanonicalizing([
             'alignex.limit.max_server',
             'alignex.limit.max_exams',
+            'alignex.limit.max_candidates',
             'alignex.limit.max_exam_candidate',
             'alignex.limit.max_banks',
             'alignex.limit.max_bank_questions',

@@ -75,7 +75,10 @@ class QuestionController extends Controller
         $question = DB::transaction(function () use ($request, $data, $subjectId, $topicId): Question {
             $limits = app(EntitlementLimitService::class);
             $questionBank = QuestionBank::query()->lockForUpdate()->findOrFail($data['question_bank_id']);
-            $limits->assertQuestionBankQuestionCount($questionBank, $questionBank->questions()->count());
+            $limits->assertQuestionBankQuestionCount(
+                $questionBank,
+                $limits->countForQuestionBankInCurrentCalendarMonth($questionBank),
+            );
             $imagePath = $request->file('image')?->store('question-images', 'public');
 
             $question = Question::create([
@@ -204,7 +207,11 @@ class QuestionController extends Controller
         DB::transaction(function () use ($request, $rows, $questionBank, $subjectId, $topicId, &$created): void {
             $limits = app(EntitlementLimitService::class);
             $limits->lockQuestionBank($questionBank);
-            $limits->assertQuestionBankQuestionCount($questionBank, $questionBank->questions()->count(), count($rows));
+            $limits->assertQuestionBankQuestionCount(
+                $questionBank,
+                $limits->countForQuestionBankInCurrentCalendarMonth($questionBank),
+                count($rows),
+            );
 
             foreach ($rows as $index => $row) {
                 $correctAnswer = strtoupper(trim($row['correct_answer'] ?? ''));

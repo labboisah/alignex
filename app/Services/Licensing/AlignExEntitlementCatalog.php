@@ -95,6 +95,16 @@ final class AlignExEntitlementCatalog
                 'scope' => $definition['scope'],
                 'description' => $definition['description'],
             ];
+            if (isset($definition['period'])) {
+                $period = $definition['period'];
+                if (! is_array($period)
+                    || ! is_string($period['unit'] ?? null)
+                    || ! is_string($period['reset'] ?? null)
+                    || ! is_string($period['time_zone'] ?? null)) {
+                    throw new LogicException("AlignEx limit '$key' has an invalid reset period.");
+                }
+                $limits[array_key_last($limits)]['period'] = $period;
+            }
         }
 
         $packages[] = ['key' => 'subscription-limits', 'modules' => [[

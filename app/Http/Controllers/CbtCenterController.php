@@ -130,7 +130,14 @@ class CbtCenterController extends Controller
             ->firstOrFail();
         $names = $this->splitName($data['full_name']);
 
-        $candidate = Candidate::query()->create([
+        $candidate = DB::transaction(function () use ($data, $cbtCenter, $candidateGroup, $names): Candidate {
+            $limits = app(EntitlementLimitService::class);
+            $limits->lockOwner($cbtCenter);
+            $limits->assertCandidateCount(
+                $cbtCenter,
+                $limits->countForOwnerInCurrentCalendarMonth($cbtCenter, Candidate::class, 'max_candidates'),
+            );
+            $candidate = Candidate::query()->create([
             'owner_type' => Exam::OWNER_CBT_CENTER,
             'owner_id' => $cbtCenter->id,
             'organization_id' => $cbtCenter->organization_id,
@@ -142,9 +149,12 @@ class CbtCenterController extends Controller
             'phone' => $data['phone'] ?? null,
             'nin' => $data['nin'] ?? null,
             'status' => $data['status'],
-        ]);
+            ]);
 
-        $candidateGroup->candidates()->syncWithoutDetaching([$candidate->id]);
+            $candidateGroup->candidates()->syncWithoutDetaching([$candidate->id]);
+
+            return $candidate;
+        });
 
         return back()->with('success', 'Candidate registered.');
     }
