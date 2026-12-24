@@ -179,6 +179,7 @@ class ClientExamPackageTest extends TestCase
             'product_code' => 'ALIGNEX',
             'status' => 'active',
             'entitlements' => [
+                'api_integration' => true,
                 'alignex.limit.max_exams' => 'unlimited',
                 'alignex.limit.max_candidates' => 'unlimited',
                 'alignex.limit.max_exam_candidate' => 'unlimited',
@@ -253,6 +254,7 @@ class ClientExamPackageTest extends TestCase
     public function test_result_callback_is_durable_signed_and_retried_without_changing_event(): void
     {
         [, $token] = $this->createIntegration();
+        [, $otherToken] = $this->createIntegration('Other client app');
         $payload = $this->packagePayload();
         $payload['package_hash'] = app(ClientExamPackageService::class)->contentHash($payload);
         $this->withToken($token)->postJson('/api/integrations/v1/exam-packages', $payload)->assertCreated();
@@ -273,11 +275,12 @@ class ClientExamPackageTest extends TestCase
 
         $this->mock(ClientWebhookUrlPolicy::class)
             ->shouldReceive('assertSafe')
-            ->twice();
+            ->times(3);
         Http::preventStrayRequests();
         Http::fake([
             'https://client.example.com/webhooks/alignex/results' => Http::sequence()
                 ->push('temporarily unavailable', 503)
+                ->push(['status' => 'received'], 200)
                 ->push(['status' => 'received'], 200),
         ]);
 
@@ -296,11 +299,35 @@ class ClientExamPackageTest extends TestCase
         $this->assertSame(1, $publisher->retryPending());
         $delivery = DB::table('client_app_result_deliveries')->sole();
         $this->assertNotNull($delivery->delivered_at);
+        $this->assertNull($delivery->acknowledged_at);
         $this->assertSame(2, $delivery->attempts);
         $this->withToken($token)
             ->getJson('/api/integrations/v1/exam-packages/'.$package->package_id.'/'.$package->revision)
             ->assertOk()
-            ->assertJsonPath('candidates.0.result_delivery_status', 'delivered');
+            ->assertJsonPath('candidates.0.result_delivery_status', 'awaiting_acknowledgement');
+        $this->travel(5)->minutes();
+        $this->assertSame(1, $publisher->retryPending());
+        $this->assertDatabaseCount('client_app_result_deliveries', 1);
+        $this->assertNull(DB::table('client_app_result_deliveries')->value('acknowledged_at'));
+        $this->withToken($token)
+            ->postJson('/api/integrations/v1/result-deliveries/'.$delivery->event_id.'/acknowledge')
+            ->assertOk()
+            ->assertJsonPath('acknowledged', true)
+            ->assertJsonPath('already_acknowledged', false);
+        $this->withToken($token)
+            ->postJson('/api/integrations/v1/result-deliveries/'.$delivery->event_id.'/acknowledge')
+            ->assertOk()
+            ->assertJsonPath('already_acknowledged', true);
+        $this->travel(1)->day();
+        $this->assertSame(0, $publisher->retryPending());
+        $this->withToken($otherToken)
+            ->postJson('/api/integrations/v1/result-deliveries/'.$delivery->event_id.'/acknowledge')
+            ->assertNotFound();
+        $status = $this->withToken($token)
+            ->getJson('/api/integrations/v1/exam-packages/'.$package->package_id.'/'.$package->revision)
+            ->assertOk()
+            ->assertJsonPath('candidates.0.result_delivery_status', 'acknowledged');
+        $this->assertNotEmpty($status->json('candidates.0.result_delivery_acknowledged_at'));
         Http::assertSent(function (ClientRequest $request) use ($delivery): bool {
             $timestamp = explode(',', (string) $request->header('X-AlignEx-Signature')[0])[0];
             $timestamp = substr($timestamp, 2);
@@ -312,7 +339,7 @@ class ClientExamPackageTest extends TestCase
                 $signature,
             ) && $request->header('X-AlignEx-Event-Id') === [$delivery->event_id];
         });
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
     }
 
     public function test_candidate_submission_queues_a_client_result_callback(): void
@@ -411,6 +438,7 @@ class ClientExamPackageTest extends TestCase
             'product_code' => 'ALIGNEX',
             'status' => 'active',
             'entitlements' => [
+                'api_integration' => true,
                 'alignex.limit.max_exams' => 'unlimited',
                 'alignex.limit.max_candidates' => 'unlimited',
                 'alignex.limit.max_exam_candidate' => 'unlimited',

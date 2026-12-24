@@ -6,6 +6,8 @@ use App\Models\CandidateExamAttempt;
 use App\Models\ClientAppIntegration;
 use App\Models\ClientExamPackage;
 use App\Models\ClientExamPackageCandidate;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -97,7 +99,7 @@ class ClientAppResultPublisher
     {
         $delivery = DB::table('client_app_result_deliveries')
             ->where('attempt_id', $attemptId)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->first();
         if ($delivery) {
             $this->deliver($delivery);
@@ -107,7 +109,7 @@ class ClientAppResultPublisher
     public function retryPending(int $limit = 100): int
     {
         $deliveries = DB::table('client_app_result_deliveries')
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->where('available_at', '<=', now())
             ->where(function ($query): void {
                 $query->whereNull('processing_at')
@@ -128,7 +130,7 @@ class ClientAppResultPublisher
     {
         $claimed = DB::table('client_app_result_deliveries')
             ->where('id', $delivery->id)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->where('available_at', '<=', now())
             ->where(function ($query): void {
                 $query->whereNull('processing_at')
@@ -150,7 +152,7 @@ class ClientAppResultPublisher
             $secret = Crypt::decryptString($delivery->webhook_secret);
             $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$body, $secret);
 
-            Http::connectTimeout(3)
+            $response = Http::connectTimeout(3)
                 ->timeout(10)
                 ->withOptions(['allow_redirects' => false])
                 ->withHeaders([
@@ -160,36 +162,59 @@ class ClientAppResultPublisher
                     'X-AlignEx-Signature' => $signature,
                 ])
                 ->withBody($body, 'application/json')
-                ->post($delivery->callback_url)
-                ->throw();
+                ->post($delivery->callback_url);
+            $response->throw();
+            $httpStatus = $response->status();
 
-            DB::transaction(function () use ($delivery, $integration): void {
+            DB::transaction(function () use ($delivery, $integration, $httpStatus): void {
+                $current = DB::table('client_app_result_deliveries')
+                    ->where('id', $delivery->id)
+                    ->lockForUpdate()
+                    ->first();
+                if (! $current) {
+                    return;
+                }
+                $acknowledged = $current->acknowledged_at !== null;
+                $attempts = (int) $current->attempts + 1;
+                $retryDelay = min(3600, 60 * (2 ** min($attempts, 6)));
+
                 DB::table('client_app_result_deliveries')
                     ->where('id', $delivery->id)
                     ->update([
-                        'attempts' => $delivery->attempts + 1,
+                        'attempts' => $attempts,
                         'processing_at' => null,
                         'delivered_at' => now(),
+                        'available_at' => $acknowledged ? $current->available_at : now()->addSeconds($retryDelay),
+                        'last_http_status' => $httpStatus,
                         'last_error' => null,
                         'updated_at' => now(),
                     ]);
-                app(ClientAppIntegrationAuditService::class)->record($integration, 'result.delivery_succeeded', [
+                app(ClientAppIntegrationAuditService::class)->record($integration, 'result.delivery_http_accepted', [
                     'event_id' => $delivery->event_id,
                     'attempt_id' => $delivery->attempt_id,
+                    'http_status' => $httpStatus,
                 ]);
             });
         } catch (Throwable $exception) {
             $attempts = $delivery->attempts + 1;
             $delaySeconds = min(3600, 60 * (2 ** min($attempts, 6)));
-            DB::table('client_app_result_deliveries')
+            $httpStatus = $exception instanceof RequestException
+                ? $exception->response->status()
+                : null;
+            $updated = DB::table('client_app_result_deliveries')
                 ->where('id', $delivery->id)
+                ->whereNull('acknowledged_at')
                 ->update([
                     'attempts' => $attempts,
                     'processing_at' => null,
                     'available_at' => now()->addSeconds($delaySeconds),
+                    'last_http_status' => $httpStatus,
                     'last_error' => mb_substr($exception->getMessage(), 0, 2000),
                     'updated_at' => now(),
                 ]);
+            if ($updated !== 1) {
+                return;
+            }
             Log::warning('Client app result delivery failed and will be retried.', [
                 'attempt_id' => $delivery->attempt_id,
                 'integration_id' => $delivery->client_app_integration_id,
@@ -202,8 +227,41 @@ class ClientAppResultPublisher
                 'event_id' => $delivery->event_id,
                 'attempt_id' => $delivery->attempt_id,
                 'attempts' => $attempts,
+                'http_status' => $httpStatus,
                 'error_type' => $exception::class,
             ]);
         }
+    }
+
+    public function acknowledge(ClientAppIntegration $integration, string $eventId, Request $request): bool
+    {
+        return DB::transaction(function () use ($integration, $eventId, $request): bool {
+            $delivery = DB::table('client_app_result_deliveries')
+                ->where('client_app_integration_id', $integration->id)
+                ->where('event_id', $eventId)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($delivery, 404, 'Result delivery was not found for this integration.');
+
+            if ($delivery->acknowledged_at !== null) {
+                return false;
+            }
+
+            DB::table('client_app_result_deliveries')
+                ->where('id', $delivery->id)
+                ->whereNull('acknowledged_at')
+                ->update([
+                    'acknowledged_at' => now(),
+                    'last_error' => null,
+                    'updated_at' => now(),
+                ]);
+
+            app(ClientAppIntegrationAuditService::class)->record($integration, 'result.delivery_acknowledged', [
+                'event_id' => $eventId,
+                'attempt_id' => $delivery->attempt_id,
+            ], null, $request);
+
+            return true;
+        });
     }
 }

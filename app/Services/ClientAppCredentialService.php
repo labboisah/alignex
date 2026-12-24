@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ClientAppIntegration;
+use App\Services\ClientAppOwnerService;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -14,6 +15,8 @@ class ClientAppCredentialService
      */
     public function create(Model $owner, User $creator, string $name, ?string $platform, string $resultWebhookUrl): array
     {
+        app(ClientAppOwnerService::class)->assertClientIntegrationEntitled($owner);
+
         $clientId = (string) Str::uuid();
         $secret = Str::random(64);
         $webhookSecret = Str::random(64);
@@ -45,6 +48,10 @@ class ClientAppCredentialService
      */
     public function rotate(ClientAppIntegration $integration): array
     {
+        $owner = $integration->owner;
+        abort_unless($owner, 403, 'The client integration owner is unavailable.');
+        app(ClientAppOwnerService::class)->assertClientIntegrationEntitled($owner);
+
         $secret = Str::random(64);
         $webhookSecret = Str::random(64);
         $integration->forceFill([

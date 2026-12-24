@@ -1,6 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { KeyRound, Plus, RotateCw, ShieldOff } from 'lucide-react';
-import { type FormEvent } from 'react';
+import { Copy, KeyRound, Plus, RotateCw, ShieldOff } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { AlertBanner } from '@/Components/Platform/AlertBanner';
 import { PageHeader } from '@/Components/Platform/PageHeader';
 import { PortalAppShell, StatusBadge } from '@/Components/Platform';
@@ -22,6 +22,7 @@ type Integration = {
 
 type Credentials = {
     name: string;
+    base_url: string;
     client_id: string;
     token: string;
     webhook_secret: string;
@@ -32,11 +33,28 @@ type ResultDelivery = {
     client_app_integration_id: number;
     attempt_id: string;
     event_id: string;
+    external_candidate_id: string | null;
+    package_id: string | null;
+    revision: number | null;
+    external_exam_id: string | null;
     attempts: number;
     available_at: string;
     delivered_at: string | null;
+    acknowledged_at: string | null;
+    last_http_status: number | null;
     last_error: string | null;
     created_at: string;
+};
+
+type DeliveryPage = {
+    data: ResultDelivery[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
 };
 
 type Props = {
@@ -44,16 +62,22 @@ type Props = {
     owner?: { id: number; name: string; type: string };
     actionBasePath?: string;
     integrations: Integration[];
-    deliveries: ResultDelivery[];
+    deliveries: DeliveryPage;
     canManage: boolean;
+    hasApiIntegrationEntitlement: boolean;
     client_integration_credentials?: Credentials | null;
 };
 
-export default function OrganizationIntegrations({ organization, owner, actionBasePath, integrations, deliveries, canManage }: Props) {
+export default function OrganizationIntegrations({ organization, owner, actionBasePath, integrations, deliveries, canManage, hasApiIntegrationEntitlement }: Props) {
     const entity = owner ?? organization ?? { id: 0, name: 'Entity' };
     const basePath = actionBasePath ?? `/organizations/${entity.id}/integrations`;
     const { client_integration_credentials: credentials } = usePage<Props>().props;
     const form = useForm({ name: '', platform: '', result_webhook_url: '' });
+    const [copiedConfig, setCopiedConfig] = useState<string | null>(null);
+    const [copyError, setCopyError] = useState(false);
+    const configText = credentials
+        ? `ALIGNEX_BASE_URL=${credentials.base_url}\nALIGNEX_CLIENT_TOKEN=${credentials.token}\nALIGNEX_WEBHOOK_SECRET=${credentials.webhook_secret}`
+        : '';
 
     function createIntegration(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -61,6 +85,17 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
             preserveScroll: true,
             onSuccess: () => form.reset(),
         });
+    }
+
+    async function copyConfiguration() {
+        setCopyError(false);
+        try {
+            await copyText(configText);
+            setCopiedConfig(configText);
+        } catch {
+            setCopiedConfig(null);
+            setCopyError(true);
+        }
     }
 
     return (
@@ -88,11 +123,39 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                             <code className="mt-1 block break-all rounded bg-slate-50 p-2 text-sm">{credentials.token}</code>
                             <p className="mt-3 text-xs font-medium text-slate-500">Result webhook signing secret</p>
                             <code className="mt-1 block break-all rounded bg-slate-50 p-2 text-sm">{credentials.webhook_secret}</code>
+                            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-sm font-semibold text-slateDark">Client application environment</p>
+                                <Button type="button" variant="secondary" onClick={() => void copyConfiguration()}>
+                                    <Copy className="h-4 w-4" />
+                                    {copiedConfig === configText ? 'Copied configuration' : 'Copy configuration'}
+                                </Button>
+                            </div>
+                            <pre className="mt-2 overflow-x-auto rounded-md bg-slate-950 p-4 text-sm leading-6 text-slate-100">
+                                <code>{configText}</code>
+                            </pre>
+                            <p className="mt-2 text-xs text-slate-500">
+                                Add these values to your client app’s server-side environment. Do not put the token or webhook secret in browser code or commit them to source control.
+                            </p>
+                            {copyError && (
+                                <AlertBanner
+                                    tone="danger"
+                                    title="Copy failed"
+                                    message="Select the configuration text above and copy it manually."
+                                />
+                            )}
                         </div>
                     </div>
                 )}
 
-                {canManage && (
+                {canManage && !hasApiIntegrationEntitlement && (
+                    <AlertBanner
+                        tone="warning"
+                        title="API integration is not included"
+                        message="An active license with the API integration entitlement is required to create or rotate website credentials."
+                    />
+                )}
+
+                {canManage && hasApiIntegrationEntitlement && (
                     <form onSubmit={createIntegration} className="mb-6 rounded-md border border-border bg-white p-5 shadow-sm">
                         <h2 className="flex items-center gap-2 text-base font-semibold text-slateDark">
                             <Plus className="h-4 w-4 text-primary" />
@@ -206,18 +269,20 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                         </div>
                                         {canManage && (
                                             <div className="flex gap-2">
-                                                <Button
-                                                    type="button"
-                                                    variant="secondary"
-                                                    onClick={() => router.post(
-                                                        `${basePath}/${integration.id}/rotate`,
-                                                        {},
-                                                        { preserveScroll: true },
-                                                    )}
-                                                >
-                                                    <RotateCw className="h-4 w-4" />
-                                                    Rotate credentials
-                                                </Button>
+                                                {hasApiIntegrationEntitlement && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        onClick={() => router.post(
+                                                            `${basePath}/${integration.id}/rotate`,
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )}
+                                                    >
+                                                        <RotateCw className="h-4 w-4" />
+                                                        Rotate credentials
+                                                    </Button>
+                                                )}
                                                 {integration.status === 'active' && (
                                                     <Button
                                                         type="button"
@@ -246,32 +311,44 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
 
                 <div className="mt-6 rounded-md border border-border bg-white p-5 shadow-sm">
                     <h2 className="text-base font-semibold text-slateDark">Result delivery history</h2>
-                    {deliveries.length === 0 ? (
+                    <p className="mt-1 text-sm text-slate-500">
+                        A result is confirmed only after the client app stores it and acknowledges its event ID. Unacknowledged results remain retryable.
+                    </p>
+                    {deliveries.total === 0 ? (
                         <div className="mt-4 rounded-md border border-dashed border-border p-6 text-sm text-slate-500">
-                            No exam results have been delivered to client apps yet.
+                            No exam result delivery records found.
                         </div>
                     ) : (
                         <div className="mt-4 space-y-3">
-                            {deliveries.map((delivery) => {
+                            {deliveries.data.map((delivery) => {
                                 const integration = integrations.find((item) => item.id === delivery.client_app_integration_id);
+                                const acknowledged = delivery.acknowledged_at !== null;
+                                const awaitingAcknowledgement = !acknowledged && delivery.delivered_at !== null;
                                 return (
                                     <article key={delivery.id} className="flex flex-col gap-3 rounded-md border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                                         <div>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="font-semibold text-slateDark">{integration?.name ?? 'Client app'}</span>
                                                 <StatusBadge
-                                                    label={delivery.delivered_at ? 'delivered' : 'pending'}
-                                                    tone={delivery.delivered_at ? 'success' : 'warning'}
+                                                    label={acknowledged ? 'acknowledged' : awaitingAcknowledgement ? 'awaiting acknowledgement' : 'pending'}
+                                                    tone={acknowledged ? 'success' : 'warning'}
                                                 />
                                             </div>
                                             <p className="mt-1 break-all text-xs text-slate-500">
-                                                Event {delivery.event_id} · Attempt {delivery.attempt_id} · Tries {delivery.attempts}
+                                                Exam {delivery.external_exam_id ?? delivery.package_id ?? '—'} · Candidate {delivery.external_candidate_id ?? '—'} · Revision {delivery.revision ?? '—'}
                                             </p>
+                                            <p className="mt-1 break-all text-xs text-slate-500">
+                                                Event {delivery.event_id} · Attempt {delivery.attempt_id} · Sends {delivery.attempts}
+                                                {delivery.last_http_status ? ` · Last HTTP ${delivery.last_http_status}` : ''}
+                                            </p>
+                                            {delivery.acknowledged_at && (
+                                                <p className="mt-1 text-xs text-slate-500">Client acknowledged {new Date(delivery.acknowledged_at).toLocaleString()}</p>
+                                            )}
                                             {delivery.last_error && (
                                                 <p className="mt-2 text-sm text-danger">{delivery.last_error}</p>
                                             )}
                                         </div>
-                                        {!delivery.delivered_at && canManage && integration && (
+                                        {!acknowledged && canManage && integration && (
                                             <Button
                                                 type="button"
                                                 variant="secondary"
@@ -287,10 +364,58 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                     </article>
                                 );
                             })}
+                            <div className="flex items-center justify-between pt-2 text-sm text-slate-500">
+                                <span>
+                                    Showing {deliveries.from ?? 0}–{deliveries.to ?? 0} of {deliveries.total}
+                                </span>
+                                <div className="flex gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        disabled={!deliveries.prev_page_url}
+                                        onClick={() => router.get(basePath, { page: deliveries.current_page - 1 }, { preserveScroll: true })}
+                                    >
+                                        Previous
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        disabled={!deliveries.next_page_url}
+                                        onClick={() => router.get(basePath, { page: deliveries.current_page + 1 }, { preserveScroll: true })}
+                                    >
+                                        Next
+                                    </Button>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>
             </section>
         </PortalAppShell>
     );
+}
+
+async function copyText(value: string): Promise<void> {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+
+    try {
+        if (!document.execCommand('copy')) {
+            throw new Error('Copy command was blocked.');
+        }
+    } finally {
+        document.body.removeChild(textarea);
+    }
 }

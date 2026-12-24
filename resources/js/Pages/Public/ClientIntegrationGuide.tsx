@@ -100,6 +100,7 @@ if ($eventId === '' || ! hash_equals($eventId, (string) ($event['event_id'] ?? '
 }
 
 // Persist the event transactionally with a unique event_id before returning 2xx.
+// Then acknowledge eventId from this server using ALIGNEX_CLIENT_TOKEN.
 http_response_code(200);`;
 
 function CodeBlock({ children, language = 'bash' }: { children: string; language?: string }) {
@@ -167,7 +168,7 @@ export default function ClientIntegrationGuide() {
 
                     <div id="setup" className="scroll-mt-24 space-y-5">
                         <StepCard number={1} title="Register a client app">
-                            <p>An AlignEx organization, institution, school, or center administrator creates a website integration from the Website Integrations page for that entity and registers your HTTPS result-webhook URL. Credentials are isolated per entity. Copy the bearer token and webhook secret when shown; AlignEx will not display them again.</p>
+                            <p>An AlignEx organization, institution, school, or center administrator creates a website integration from the Website Integrations page for that entity and registers your HTTPS result-webhook URL. Credentials are isolated per entity. Copy the ready-to-use server environment block containing the AlignEx base URL, bearer token, and webhook secret; the token and secret will not be shown again.</p>
                             <p>Store secrets only on your backend. Do not place them in browser JavaScript, candidate links, logs, or source control. Credential rotation replaces both secrets.</p>
                             <CodeBlock>{`ALIGNEX_BASE_URL=https://alignex.example.com
 ALIGNEX_CLIENT_TOKEN=<client_id>.<secret>
@@ -215,13 +216,18 @@ ALIGNEX_WEBHOOK_SECRET=<webhook-secret>`}</CodeBlock>
                             <CodeBlock>{`curl --fail-with-body \\
   -H "Authorization: Bearer \${ALIGNEX_CLIENT_TOKEN}" \\
   "\${ALIGNEX_BASE_URL}/api/integrations/v1/exam-packages/recruitment-2026-001/1"`}</CodeBlock>
-                            <p>Attempt states include <code>not_started</code>, <code>in_progress</code>, <code>submitted</code>, <code>auto_submitted</code>, and <code>disqualified</code>.</p>
+                            <p>Attempt states include <code>not_started</code>, <code>in_progress</code>, <code>submitted</code>, <code>auto_submitted</code>, and <code>disqualified</code>. Result delivery states are <code>not_queued</code>, <code>pending</code>, <code>awaiting_acknowledgement</code>, and <code>acknowledged</code>.</p>
                         </StepCard>
 
                         <StepCard number={7} title="Verify and store result callbacks">
                             <p>AlignEx signs the exact raw request body with HMAC-SHA256. Validate the signature and timestamp before parsing or trusting the event; compare signatures in constant time.</p>
                             <CodeBlock language="php">{webhookExample}</CodeBlock>
                             <p>Persist each event in a durable inbox with a unique constraint on event ID before returning <code>2xx</code>. Callbacks may be retried, so process duplicates idempotently.</p>
+                            <p>After the inbox transaction commits, acknowledge the event from your backend. AlignEx keeps the result in its outbox and retries until it receives this explicit receipt; a callback <code>2xx</code> by itself is not final confirmation.</p>
+                            <CodeBlock>{`curl --fail-with-body \\
+  -X POST "\${ALIGNEX_BASE_URL}/api/integrations/v1/result-deliveries/\${EVENT_ID}/acknowledge" \\
+  -H "Authorization: Bearer \${ALIGNEX_CLIENT_TOKEN}" \\
+  -H "Accept: application/json"`}</CodeBlock>
                             <p>Submitted attempts use <code>exam.attempt.completed</code>. Disqualified attempts use <code>exam.attempt.disqualified</code> and do not contain scores.</p>
                         </StepCard>
                     </div>
@@ -244,6 +250,7 @@ ALIGNEX_WEBHOOK_SECRET=<webhook-secret>`}</CodeBlock>
                                 ['POST', '/api/integrations/v1/exam-packages', 'Publish an immutable exam package revision.'],
                                 ['GET', '/api/integrations/v1/exam-packages/{package_id}/{revision}', 'Read package, attempt, and callback delivery status.'],
                                 ['POST', '/api/integrations/v1/candidate-launches', 'Issue a one-time candidate launch link.'],
+                                ['POST', '/api/integrations/v1/result-deliveries/{event_id}/acknowledge', 'Confirm the client durably stored a result callback.'],
                             ].map(([method, path, purpose]) => (
                                 <div key={path} className="grid gap-1 py-3 sm:grid-cols-[4rem_1fr_1.2fr] sm:gap-4">
                                     <span className="font-bold text-primary">{method}</span>

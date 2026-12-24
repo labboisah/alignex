@@ -9,6 +9,7 @@ use App\Http\Requests\StoreClientAppIntegrationRequest;
 use App\Http\Requests\UpdateClientAppWebhookRequest;
 use App\Services\ClientAppCredentialService;
 use App\Services\ClientAppIntegrationAuditService;
+use App\Services\ClientAppOwnerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class OrganizationClientIntegrationController extends Controller
 {
-    public function index(Request $request, Organization $organization): Response
+    public function index(Request $request, Organization $organization, ClientAppOwnerService $owners): Response
     {
         Gate::authorize('view', $organization);
 
@@ -43,29 +44,38 @@ class OrganizationClientIntegrationController extends Controller
                     'revoked_at',
                     'created_at',
                 ]),
-            'deliveries' => DB::table('client_app_result_deliveries')
-                ->whereIn('client_app_integration_id', $organization->clientAppIntegrations()->select('id'))
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get([
-                    'id',
-                    'client_app_integration_id',
-                    'attempt_id',
-                    'event_id',
-                    'attempts',
-                    'available_at',
-                    'delivered_at',
-                    'last_error',
-                    'created_at',
-                ]),
+            'deliveries' => DB::table('client_app_result_deliveries as deliveries')
+                ->leftJoin('client_exam_package_candidates as package_candidates', 'package_candidates.attempt_id', '=', 'deliveries.attempt_id')
+                ->leftJoin('client_exam_packages as packages', 'packages.id', '=', 'package_candidates.client_exam_package_id')
+                ->whereIn('deliveries.client_app_integration_id', $organization->clientAppIntegrations()->select('id'))
+                ->orderByDesc('deliveries.created_at')
+                ->orderByDesc('deliveries.id')
+                ->paginate(50, [
+                    'deliveries.id',
+                    'deliveries.client_app_integration_id',
+                    'deliveries.attempt_id',
+                    'deliveries.event_id',
+                    'deliveries.attempts',
+                    'deliveries.available_at',
+                    'deliveries.delivered_at',
+                    'deliveries.acknowledged_at',
+                    'deliveries.last_http_status',
+                    'deliveries.last_error',
+                    'deliveries.created_at',
+                    'package_candidates.external_candidate_id',
+                    'packages.package_id',
+                    'packages.revision',
+                    'packages.external_exam_id',
+                ])
+                ->withQueryString(),
             'canManage' => $this->canManage($request->user(), $organization),
+            'hasApiIntegrationEntitlement' => $owners->hasClientIntegrationEntitlement($organization),
         ]);
     }
 
     public function store(StoreClientAppIntegrationRequest $request, Organization $organization, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
     {
         $this->authorizeManagement($request->user(), $organization);
-        abort_unless($organization->status === Organization::STATUS_ACTIVE, 409, 'Activate the organization before registering client apps.');
         $data = $request->validated();
 
         $issued = $credentials->create(
@@ -81,12 +91,7 @@ class OrganizationClientIntegrationController extends Controller
 
         return back()
             ->with('success', 'Client app integration created. Copy its token now; it will not be shown again.')
-            ->with('client_integration_credentials', [
-                'name' => $issued['integration']->name,
-                'client_id' => $issued['integration']->client_id,
-                'token' => $issued['token'],
-                'webhook_secret' => $issued['webhook_secret'],
-            ]);
+            ->with('client_integration_credentials', $this->credentialsFlash($issued));
     }
 
     public function updateWebhook(UpdateClientAppWebhookRequest $request, Organization $organization, int $integration, ClientAppIntegrationAuditService $audit): RedirectResponse
@@ -96,7 +101,7 @@ class OrganizationClientIntegrationController extends Controller
         $record->update($request->validated());
         DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->update([
                 'callback_url' => $record->result_webhook_url,
                 'webhook_secret' => \Illuminate\Support\Facades\Crypt::encryptString($record->webhook_secret),
@@ -115,7 +120,7 @@ class OrganizationClientIntegrationController extends Controller
         $updated = DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
             ->where('id', $delivery)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->where(function ($query): void {
                 $query->whereNull('processing_at')
                     ->orWhere('processing_at', '<', now()->subMinutes(5));
@@ -136,12 +141,11 @@ class OrganizationClientIntegrationController extends Controller
     public function rotate(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
     {
         $this->authorizeManagement($request->user(), $organization);
-        abort_unless($organization->status === Organization::STATUS_ACTIVE, 409, 'Activate the organization before rotating client app credentials.');
         $record = $organization->clientAppIntegrations()->findOrFail($integration);
         $issued = $credentials->rotate($record);
         DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->update([
                 'webhook_secret' => \Illuminate\Support\Facades\Crypt::encryptString($issued['webhook_secret']),
                 'updated_at' => now(),
@@ -150,12 +154,7 @@ class OrganizationClientIntegrationController extends Controller
 
         return back()
             ->with('success', 'Client app credentials rotated. Replace the old bearer token and webhook secret now; both have been invalidated.')
-            ->with('client_integration_credentials', [
-                'name' => $issued['integration']->name,
-                'client_id' => $issued['integration']->client_id,
-                'token' => $issued['token'],
-                'webhook_secret' => $issued['webhook_secret'],
-            ]);
+            ->with('client_integration_credentials', $this->credentialsFlash($issued));
     }
 
     public function destroy(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
@@ -177,5 +176,20 @@ class OrganizationClientIntegrationController extends Controller
     {
         return ($user->isSuperAdmin() && $user->hasPermission('manageOrganizations'))
             || ($user->role === User::ROLE_ORGANIZATION_ADMIN && $user->belongsToOrganization($organization->id));
+    }
+
+    /**
+     * @param  array{integration: ClientAppIntegration, token: string, webhook_secret: string}  $issued
+     * @return array{name: string, base_url: string, client_id: string, token: string, webhook_secret: string}
+     */
+    private function credentialsFlash(array $issued): array
+    {
+        return [
+            'name' => $issued['integration']->name,
+            'base_url' => rtrim((string) config('app.url'), '/'),
+            'client_id' => $issued['integration']->client_id,
+            'token' => $issued['token'],
+            'webhook_secret' => $issued['webhook_secret'],
+        ];
     }
 }

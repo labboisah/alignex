@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AdaptiveCandidateController;
 use App\Http\Controllers\Api\AdaptiveOfflinePilotController;
 use App\Http\Controllers\Api\CandidateExamController;
 use App\Http\Controllers\Api\ClientAppIntegrationController;
+use App\Http\Controllers\Api\ClientAppResultDeliveryController;
 use App\Http\Controllers\Api\ClientExamPackageController;
 use App\Http\Controllers\Api\KernelBridgeAcademyPackageController;
 use App\Http\Controllers\Api\KernelBridgeAcademySyncController;
@@ -44,6 +45,12 @@ Route::middleware(['client.integration', 'client.integration.throttle:120'])->pr
         ->whereNumber('revision');
     Route::post('/candidate-launches', [ClientExamPackageController::class, 'launch']);
 });
+Route::middleware(['client.integration', 'client.integration.throttle:1200'])
+    ->prefix('integrations/v1')
+    ->group(function (): void {
+        Route::post('/result-deliveries/{eventId}/acknowledge', [ClientAppResultDeliveryController::class, 'acknowledge'])
+            ->where('eventId', '[A-Za-z0-9._-]+');
+    });
 Route::post('/integrations/kernelbridge/candidates', [KernelBridgeAcademySyncController::class, 'candidate'])->middleware('throttle:120,1');
 Route::post('/integrations/kernelbridge/exams', [KernelBridgeAcademySyncController::class, 'exam'])->middleware('throttle:120,1');
 Route::post('/integrations/kernelbridge/packages', [KernelBridgeAcademyPackageController::class, 'store'])->middleware('throttle:120,1');

@@ -97,7 +97,7 @@ class ClientExamPackageService
     {
         $owner = $integration->owner;
         abort_unless($owner, 403, 'The integration owner is unavailable.');
-        app(ClientAppOwnerService::class)->assertActiveLicense($owner);
+        app(ClientAppOwnerService::class)->assertClientIntegrationEntitled($owner);
         $creator = $integration->creator ?? User::query()->where('role', User::ROLE_SUPER_ADMIN)->first();
         if (! $creator) {
             throw ValidationException::withMessages([

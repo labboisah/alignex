@@ -86,13 +86,31 @@ class ClientAppOwnerService
         ];
     }
 
-    public function assertActiveLicense(EloquentModel $owner): void
+    public function hasClientIntegrationEntitlement(EloquentModel $owner): bool
+    {
+        if ($owner->getAttribute('status') !== 'active') {
+            return false;
+        }
+
+        $entitlements = app(\App\Services\Licensing\OrganizationLicenseEntitlements::class);
+        $license = $entitlements->licenseFor($owner);
+
+        return $license !== null
+            && $license->isActive()
+            && ($entitlements->features($license)['api_integration'] ?? false);
+    }
+
+    public function assertClientIntegrationEntitled(EloquentModel $owner): void
     {
         abort_unless($owner->getAttribute('status') === 'active', 409, 'Activate this entity before registering client apps.');
+
+        $entitlements = app(\App\Services\Licensing\OrganizationLicenseEntitlements::class);
+        $license = $entitlements->licenseFor($owner);
+        abort_unless($license && $license->isActive(), 403, 'An active license is required before registering client apps.');
         abort_unless(
-            app(\App\Services\Licensing\OrganizationLicenseEntitlements::class)->isActive($owner),
+            $entitlements->features($license)['api_integration'] ?? false,
             403,
-            'An active license is required before registering client apps.',
+            'The active license does not include the API integration entitlement.',
         );
     }
 }

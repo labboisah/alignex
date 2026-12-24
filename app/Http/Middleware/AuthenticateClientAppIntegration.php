@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ClientAppIntegration;
+use App\Services\ClientAppOwnerService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,11 +26,11 @@ class AuthenticateClientAppIntegration
 
         if (! $integration
             || ! $integration->owner
-            || $integration->owner->getAttribute('status') !== 'active'
-            || ! app(\App\Services\Licensing\OrganizationLicenseEntitlements::class)->isActive($integration->owner)
             || ! hash_equals($integration->token_hash, hash('sha256', $matches[2]))) {
             abort(401, 'The client integration credential is invalid or inactive.');
         }
+
+        app(ClientAppOwnerService::class)->assertClientIntegrationEntitled($integration->owner);
 
         $integration->forceFill(['last_used_at' => now()])->saveQuietly();
         $request->attributes->set('client_app_integration', $integration);

@@ -37,6 +37,7 @@ class ClientAppIntegrationTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('client_integration_credentials');
         $credentials = $response->getSession()->get('client_integration_credentials');
+        $this->assertSame(rtrim((string) config('app.url'), '/'), $credentials['base_url']);
         $integration = ClientAppIntegration::query()->sole();
 
         $this->assertSame($organization->id, $integration->organization_id);
@@ -76,6 +77,68 @@ class ClientAppIntegrationTest extends TestCase
                 }));
     }
 
+    public function test_client_credentials_require_the_api_integration_entitlement(): void
+    {
+        $organization = Organization::factory()->create(['status' => Organization::STATUS_ACTIVE]);
+        OrganizationLicenseAssociation::query()->create([
+            'organization_id' => $organization->id,
+            'license_owner_type' => $organization->getMorphClass(),
+            'license_owner_id' => $organization->id,
+            'provider' => 'kernelbridge',
+            'product_code' => 'ALIGNEX',
+            'status' => 'active',
+            'entitlements' => [],
+        ]);
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/website-integrations')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('hasApiIntegrationEntitlement', false)
+                ->where('deliveries.current_page', 1)
+                ->where('deliveries.total', 0)
+                ->has('deliveries.data', 0));
+
+        $this->actingAs($admin)
+            ->post('/website-integrations', [
+                'name' => 'Unlicensed Website',
+                'platform' => 'php',
+                'result_webhook_url' => 'https://client.example.test/webhooks/alignex',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('client_app_integrations', 0);
+    }
+
+    public function test_api_integration_requests_stop_when_the_owner_loses_the_entitlement(): void
+    {
+        $organization = $this->createLicensedOrganization();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+        $response = $this->actingAs($admin)->post(route('organizations.integrations.store', $organization), [
+            'name' => 'Client Exams',
+            'platform' => 'php',
+            'result_webhook_url' => 'https://client.example.test/webhooks/alignex',
+        ]);
+        $token = $response->getSession()->get('client_integration_credentials')['token'];
+        OrganizationLicenseAssociation::query()
+            ->where('license_owner_type', $organization->getMorphClass())
+            ->where('license_owner_id', $organization->id)
+            ->sole()
+            ->update(['entitlements' => []]);
+
+        $this->withToken($token)->getJson('/api/integrations/v1/me')->assertForbidden();
+        $this->actingAs($admin)
+            ->post(route('organizations.integrations.rotate', [$organization, ClientAppIntegration::query()->sole()]))
+            ->assertForbidden();
+    }
+
     public function test_institution_admin_can_create_entity_scoped_website_credentials(): void
     {
         $institution = Institution::query()->create([
@@ -91,7 +154,7 @@ class ClientAppIntegrationTest extends TestCase
             'provider' => 'kernelbridge',
             'product_code' => 'ALIGNEX',
             'status' => 'active',
-            'entitlements' => [],
+            'entitlements' => ['api_integration' => true],
         ]);
         $admin = User::factory()->create([
             'role' => User::ROLE_INSTITUTION_ADMIN,
@@ -106,13 +169,15 @@ class ClientAppIntegrationTest extends TestCase
 
         $response->assertRedirect();
         $response->assertSessionHas('client_integration_credentials');
+        $credentials = $response->getSession()->get('client_integration_credentials');
+        $this->assertSame(rtrim((string) config('app.url'), '/'), $credentials['base_url']);
         $integration = ClientAppIntegration::query()->sole();
         $this->assertSame(Institution::class, $integration->owner_type);
         $this->assertSame($institution->id, $integration->owner_id);
         $this->assertNull($integration->organization_id);
         $this->assertSame($institution->id, $integration->owner->id);
 
-        $token = $response->getSession()->get('client_integration_credentials')['token'];
+        $token = $credentials['token'];
         $this->withToken($token)
             ->getJson('/api/integrations/v1/me')
             ->assertOk()
@@ -210,7 +275,7 @@ class ClientAppIntegrationTest extends TestCase
                 'provider' => 'kernelbridge',
                 'product_code' => 'ALIGNEX',
                 'status' => 'active',
-                'entitlements' => [],
+                'entitlements' => ['api_integration' => true],
             ]);
             $admin = User::factory()->create([
                 'role' => $role,
@@ -254,6 +319,14 @@ class ClientAppIntegrationTest extends TestCase
         ]);
         $token = $response->getSession()->get('client_integration_credentials')['token'];
         $integration = ClientAppIntegration::query()->sole();
+
+        $this->actingAs($admin)
+            ->get(route('organizations.integrations.index', $organization))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('deliveries.current_page', 1)
+                ->where('deliveries.total', 0)
+                ->has('deliveries.data', 0));
 
         $this->actingAs($otherAdmin)
             ->get(route('organizations.integrations.index', $organization))
@@ -323,7 +396,7 @@ class ClientAppIntegrationTest extends TestCase
             'provider' => 'kernelbridge',
             'product_code' => 'ALIGNEX',
             'status' => 'active',
-            'entitlements' => [],
+            'entitlements' => ['api_integration' => true],
         ]);
 
         return $organization;

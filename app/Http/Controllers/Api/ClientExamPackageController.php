@@ -125,7 +125,7 @@ class ClientExamPackageController extends Controller
             $resultDelivery = DB::table('client_app_result_deliveries')
                 ->where('client_app_integration_id', $integration->id)
                 ->where('attempt_id', $candidate->attempt_id)
-                ->first(['attempts', 'delivered_at']);
+                ->first(['attempts', 'delivered_at', 'acknowledged_at', 'last_http_status']);
 
             return [
                 'external_candidate_id' => $candidate->external_candidate_id,
@@ -134,8 +134,12 @@ class ClientExamPackageController extends Controller
                 'submitted_at' => $candidate->attempt?->submitted_at?->toIso8601String(),
                 'result_delivery_status' => ! $resultDelivery
                     ? 'not_queued'
-                    : ($resultDelivery->delivered_at ? 'delivered' : 'pending'),
+                    : ($resultDelivery->acknowledged_at
+                        ? 'acknowledged'
+                        : ($resultDelivery->delivered_at ? 'awaiting_acknowledgement' : 'pending')),
                 'result_delivery_attempts' => (int) ($resultDelivery->attempts ?? 0),
+                'result_delivery_acknowledged_at' => $resultDelivery?->acknowledged_at,
+                'result_delivery_last_http_status' => $resultDelivery?->last_http_status,
             ];
         });
         $terminal = $attempts->every(fn (array $candidate): bool => in_array(

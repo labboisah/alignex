@@ -34,15 +34,22 @@ class WebsiteIntegrationController extends Controller
                 'id', 'name', 'platform', 'result_webhook_url', 'client_id',
                 'token_prefix', 'scopes', 'status', 'last_used_at', 'revoked_at', 'created_at',
             ]),
-            'deliveries' => DB::table('client_app_result_deliveries')
-                ->whereIn('client_app_integration_id', $integrations->select('id'))
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get([
-                    'id', 'client_app_integration_id', 'attempt_id', 'event_id',
-                    'attempts', 'available_at', 'delivered_at', 'last_error', 'created_at',
-                ]),
+            'deliveries' => DB::table('client_app_result_deliveries as deliveries')
+                ->leftJoin('client_exam_package_candidates as package_candidates', 'package_candidates.attempt_id', '=', 'deliveries.attempt_id')
+                ->leftJoin('client_exam_packages as packages', 'packages.id', '=', 'package_candidates.client_exam_package_id')
+                ->whereIn('deliveries.client_app_integration_id', $this->integrations($owner)->select('id'))
+                ->orderByDesc('deliveries.created_at')
+                ->orderByDesc('deliveries.id')
+                ->paginate(50, [
+                    'deliveries.id', 'deliveries.client_app_integration_id', 'deliveries.attempt_id',
+                    'deliveries.event_id', 'deliveries.attempts', 'deliveries.available_at',
+                    'deliveries.delivered_at', 'deliveries.acknowledged_at', 'deliveries.last_http_status',
+                    'deliveries.last_error', 'deliveries.created_at', 'package_candidates.external_candidate_id',
+                    'packages.package_id', 'packages.revision', 'packages.external_exam_id',
+                ])
+                ->withQueryString(),
             'canManage' => true,
+            'hasApiIntegrationEntitlement' => $owners->hasClientIntegrationEntitlement($owner),
             'actionBasePath' => '/website-integrations',
         ]);
     }
@@ -54,7 +61,6 @@ class WebsiteIntegrationController extends Controller
         ClientAppIntegrationAuditService $audit,
     ): RedirectResponse {
         $owner = $this->owner($request->user(), $owners);
-        $owners->assertActiveLicense($owner);
         $data = $request->validated();
         $issued = $credentials->create(
             $owner,
@@ -83,7 +89,7 @@ class WebsiteIntegrationController extends Controller
         $record->update($request->validated());
         DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->update([
                 'callback_url' => $record->result_webhook_url,
                 'webhook_secret' => Crypt::encryptString($record->webhook_secret),
@@ -107,7 +113,7 @@ class WebsiteIntegrationController extends Controller
         $updated = DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
             ->where('id', $delivery)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->where(function ($query): void {
                 $query->whereNull('processing_at')
                     ->orWhere('processing_at', '<', now()->subMinutes(5));
@@ -131,12 +137,11 @@ class WebsiteIntegrationController extends Controller
         ClientAppIntegrationAuditService $audit,
     ): RedirectResponse {
         $owner = $this->owner($request->user(), $owners);
-        $owners->assertActiveLicense($owner);
         $record = $this->integrationForOwner($owner, $integration);
         $issued = $credentials->rotate($record);
         DB::table('client_app_result_deliveries')
             ->where('client_app_integration_id', $record->id)
-            ->whereNull('delivered_at')
+            ->whereNull('acknowledged_at')
             ->update([
                 'webhook_secret' => Crypt::encryptString($issued['webhook_secret']),
                 'updated_at' => now(),
@@ -186,12 +191,13 @@ class WebsiteIntegrationController extends Controller
 
     /**
      * @param  array{integration: ClientAppIntegration, token: string, webhook_secret: string}  $issued
-     * @return array{name: string, client_id: string, token: string, webhook_secret: string}
+     * @return array{name: string, base_url: string, client_id: string, token: string, webhook_secret: string}
      */
     private function credentialsFlash(array $issued): array
     {
         return [
             'name' => $issued['integration']->name,
+            'base_url' => rtrim((string) config('app.url'), '/'),
             'client_id' => $issued['integration']->client_id,
             'token' => $issued['token'],
             'webhook_secret' => $issued['webhook_secret'],
