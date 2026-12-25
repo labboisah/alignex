@@ -72,7 +72,10 @@ class KernelBridgeLicenseService
         }
 
         $this->assertConfigured('license');
-        $apiBaseUrl = (string) data_get($license->provider_metadata, 'api_base_url', config('kernelbridge.api_url'));
+        $apiBaseUrl = rtrim((string) config('kernelbridge.api_url'), '/');
+        if ($apiBaseUrl === '') {
+            $apiBaseUrl = rtrim((string) data_get($license->provider_metadata, 'api_base_url', ''), '/');
+        }
         $response = $this->client($apiBaseUrl)->post('/platform/account-links/requests', [
             'license_uuid' => $license->license_uuid,
             'business_uuid' => $license->business_uuid,

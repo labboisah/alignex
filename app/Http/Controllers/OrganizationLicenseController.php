@@ -8,6 +8,7 @@ use App\Services\PlanFeatureService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class OrganizationLicenseController extends Controller
 {
@@ -31,9 +32,17 @@ class OrganizationLicenseController extends Controller
 
     public function refresh(Request $request, KernelBridgeLicenseService $licenses): RedirectResponse
     {
-        $licenses->refreshOwner($this->ownerFor($request));
+        try {
+            $licenses->refreshOwner($this->ownerFor($request));
 
-        return back()->with('success', 'License refreshed from KernelBridge.');
+            return back()->with('success', 'License refreshed from KernelBridge.');
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors(), 'license')->with(
+                'error',
+                collect($exception->errors())->flatten()->first()
+                    ?? 'KernelBridge entitlement refresh failed.',
+            );
+        }
     }
 
     private function ownerFor(Request $request): Model

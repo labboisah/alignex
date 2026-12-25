@@ -168,12 +168,12 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                             {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
                         </div>
 
-                        {Object.keys(licenseEntitlements.raw).length > 0 && (
-                            <details className="mt-4 rounded-md border border-border">
-                                <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                        {Object.keys(licenseEntitlements.raw).length > 0 ? (
+                            <div className="mt-4 rounded-md border border-border">
+                                <div className="border-b border-border px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                                     Raw projected grants
-                                </summary>
-                                <div className="divide-y divide-border border-t border-border">
+                                </div>
+                                <div className="divide-y divide-border">
                                     {Object.entries(licenseEntitlements.raw).map(([key, value]) => (
                                         <div key={key} className="grid gap-2 px-3 py-2 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                                             <code className="break-all font-semibold text-slateDark">{key}</code>
@@ -185,7 +185,11 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                                         </div>
                                     ))}
                                 </div>
-                            </details>
+                            </div>
+                        ) : (
+                            <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+                                KernelBridge has not returned any raw plan grants for this subscription. Configure a product-platform API credential with the <code>licensing:account-link</code> scope, then refresh again.
+                            </div>
                         )}
                     </div>
                 )}
