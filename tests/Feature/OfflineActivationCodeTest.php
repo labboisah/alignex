@@ -50,7 +50,7 @@ class OfflineActivationCodeTest extends TestCase
                 ->component('OfflineActivationCodes/Index')
                 ->where('canManageLicense', true)
                 ->has('licenseEntitlements.features', 6)
-                ->has('licenseEntitlements.limits', 3)
+                ->has('licenseEntitlements.limits', 4)
                 ->where('licenseEntitlements.status', 'active'));
     }
 

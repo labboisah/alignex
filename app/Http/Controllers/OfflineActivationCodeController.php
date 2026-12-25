@@ -37,6 +37,53 @@ class OfflineActivationCodeController extends Controller
                 ->values()
                 ->all()
             : [];
+        if ($license) {
+            $rawEntitlements = (array) $license->entitlements;
+            $legacyFeatureAliases = [
+                'delivery_online' => 'online_delivery',
+                'delivery_offline' => 'offline_delivery',
+                'sms_enabled' => 'sms_notifications',
+            ];
+            $directFeatureKeys = array_merge(
+                array_keys(PlanFeatures::labels()),
+                array_keys((array) config('entitlement_framework.feature_capabilities', [])),
+            );
+            $rawFeatureGrants = collect(array_keys($rawEntitlements))
+                ->map(function (string $rawKey) use ($rawEntitlements, $legacyFeatureAliases, $directFeatureKeys): ?array {
+                    $key = $legacyFeatureAliases[$rawKey] ?? $rawKey;
+                    $catalogKey = 'alignex.feature.';
+                    $planKey = str_starts_with($rawKey, 'alignex.feature.')
+                        ? substr($rawKey, strlen($catalogKey))
+                        : $key;
+                    $planKey = str_replace('.', '-', $planKey);
+                    $matchedKey = collect(array_keys(PlanFeatures::labels()))
+                        ->first(function (string $featureKey) use ($rawKey, $key, $planKey): bool {
+                            return $rawKey === $featureKey
+                                || $key === $featureKey
+                                || str_ends_with($rawKey, '.'.$featureKey);
+                        });
+                    if (! $matchedKey) {
+                        return null;
+                    }
+                    $value = $rawEntitlements[$rawKey];
+                    $enabled = is_string($value)
+                        ? in_array(strtolower(trim($value)), ['enabled', 'on', 'yes', 'true'], true)
+                        : filter_var($value, FILTER_VALIDATE_BOOLEAN);
+
+                    return $enabled ? [
+                        'key' => $matchedKey,
+                        'label' => PlanFeatures::labels()[$matchedKey],
+                    ] : null;
+                })
+                ->filter()
+                ->unique('key')
+                ->values()
+                ->all();
+            $featureGrants = collect([...$featureGrants, ...$rawFeatureGrants])
+                ->unique('key')
+                ->values()
+                ->all();
+        }
         $limitDefinitions = (array) config('entitlement_framework.limit_capabilities', []);
         $limitGrants = $license
             ? collect($limitDefinitions)
@@ -87,6 +134,39 @@ class OfflineActivationCodeController extends Controller
                 ->values()
                 ->all();
             $limitGrants = [...$limitGrants, ...$legacyLimitGrants];
+            $rawLimits = (array) $license->entitlements;
+            $rawLimitGrants = collect($legacyLimits)
+                ->map(function (array $definition, string $key) use ($rawLimits): ?array {
+                    if (! array_key_exists($key, $rawLimits) || ! is_numeric($rawLimits[$key])) {
+                        return null;
+                    }
+
+                    return [
+                        'key' => $key,
+                        'label' => $definition['label'],
+                        'value' => (int) $rawLimits[$key],
+                        'unit' => $definition['unit'],
+                    ];
+                })
+                ->filter()
+                ->reject(fn (array $rawLimit) => collect($limitGrants)->contains(
+                    fn (array $limit): bool => $limit['key'] === 'alignex.limit.'.ltrim($rawLimit['key'], '.')
+                        || (
+                            $rawLimit['key'] === 'max_server_installations'
+                            && $limit['key'] === 'alignex.limit.max_server'
+                        )
+                        || (
+                            $rawLimit['key'] === 'max_candidates'
+                            && $limit['key'] === 'alignex.limit.max_candidates'
+                        )
+                        || (
+                            $rawLimit['key'] === 'max_exams_per_month'
+                            && $limit['key'] === 'alignex.limit.max_exams'
+                        )
+                ))
+                ->values()
+                ->all();
+            $limitGrants = [...$limitGrants, ...$rawLimitGrants];
         }
         $canManageActivationCodes = $user->canManageOrganizationLicense()
             && $license?->isActive();

@@ -109,6 +109,16 @@ class OrganizationLicenseEntitlements
         $catalogKey = 'alignex.limit.'.ltrim($key, '.');
         $keys = [$catalogKey, $key];
 
+        $legacyAliases = [
+            'max_exams' => 'max_exams_per_month',
+            'max_candidates' => 'max_candidates',
+            'max_server' => 'max_server_installations',
+            'max_server_installations' => 'max_server_installations',
+        ];
+        if (isset($legacyAliases[$key])) {
+            $keys[] = $legacyAliases[$key];
+        }
+
         if ($key === 'max_server' || $key === (string) config('kernelbridge.installation_limit_key', 'max_server_installations')) {
             $keys[] = (string) config('kernelbridge.installation_limit_key', 'max_server_installations');
             $keys[] = 'alignex.limit.max_server';
