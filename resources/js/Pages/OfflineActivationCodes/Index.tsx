@@ -44,6 +44,14 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
         });
     }
 
+    function refreshEntitlements() {
+        setRefreshingEntitlements(true);
+        router.post('/organization/license/refresh', {}, {
+            preserveScroll: true,
+            onFinish: () => setRefreshingEntitlements(false),
+        });
+    }
+
     async function copyCode(code: ActivationCodeRow) {
         setCopyError(null);
 
@@ -52,14 +60,6 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
             setCopiedCodeId(code.id);
         } catch {
             setCopyError('Unable to copy automatically. Select the code text and copy it manually.');
-        }
-
-        function refreshEntitlements() {
-            setRefreshingEntitlements(true);
-            router.post('/organization/license/refresh', {}, {
-                preserveScroll: true,
-                onFinish: () => setRefreshingEntitlements(false),
-            });
         }
     }
 
