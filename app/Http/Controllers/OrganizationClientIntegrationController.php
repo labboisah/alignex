@@ -157,7 +157,16 @@ class OrganizationClientIntegrationController extends Controller
             ->with('client_integration_credentials', $this->credentialsFlash($issued));
     }
 
-    public function destroy(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
+    public function destroy(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials): RedirectResponse
+    {
+        $this->authorizeManagement($request->user(), $organization);
+        $record = $organization->clientAppIntegrations()->findOrFail($integration);
+        $credentials->delete($record, $request->user(), $request);
+
+        return back()->with('success', 'Client app integration permanently deleted.');
+    }
+
+    public function revoke(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
     {
         $this->authorizeManagement($request->user(), $organization);
         $record = $organization->clientAppIntegrations()->findOrFail($integration);
@@ -165,6 +174,16 @@ class OrganizationClientIntegrationController extends Controller
         $audit->record($record, 'integration.revoked', [], $request->user(), $request);
 
         return back()->with('success', 'Client app integration revoked.');
+    }
+
+    public function restore(Request $request, Organization $organization, int $integration, ClientAppCredentialService $credentials, ClientAppIntegrationAuditService $audit): RedirectResponse
+    {
+        $this->authorizeManagement($request->user(), $organization);
+        $record = $organization->clientAppIntegrations()->findOrFail($integration);
+        $credentials->restore($record);
+        $audit->record($record, 'integration.restored', [], $request->user(), $request);
+
+        return back()->with('success', 'Client app integration restored.');
     }
 
     private function authorizeManagement(User $user, Organization $organization): void

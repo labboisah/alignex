@@ -7,6 +7,8 @@ use App\Services\ClientAppOwnerService;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class ClientAppCredentialService
 {
@@ -75,5 +77,48 @@ class ClientAppCredentialService
             'status' => ClientAppIntegration::STATUS_REVOKED,
             'revoked_at' => now(),
         ])->save();
+    }
+
+    public function restore(ClientAppIntegration $integration): void
+    {
+        $owner = $integration->owner;
+        abort_unless($owner, 403, 'The client integration owner is unavailable.');
+        app(ClientAppOwnerService::class)->assertClientIntegrationEntitled($owner);
+
+        $integration->forceFill([
+            'status' => ClientAppIntegration::STATUS_ACTIVE,
+            'revoked_at' => null,
+        ])->save();
+    }
+
+    public function delete(ClientAppIntegration $integration, ?User $actor = null, ?Request $request = null): void
+    {
+        abort_unless(
+            $integration->status === ClientAppIntegration::STATUS_REVOKED,
+            409,
+            'Revoke the client app before deleting it.',
+        );
+
+        $hasPackages = DB::table('client_exam_packages')
+            ->where('client_app_integration_id', $integration->id)
+            ->exists();
+        $hasDeliveries = DB::table('client_app_result_deliveries')
+            ->where('client_app_integration_id', $integration->id)
+            ->exists();
+
+        abort_if(
+            $hasPackages || $hasDeliveries,
+            409,
+            'This client app has exam or result history and cannot be permanently deleted.',
+        );
+
+        app(ClientAppIntegrationAuditService::class)->record(
+            $integration,
+            'integration.deleted',
+            [],
+            $actor,
+            $request,
+        );
+        $integration->delete();
     }
 }

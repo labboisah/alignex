@@ -335,10 +335,46 @@ class ClientAppIntegrationTest extends TestCase
         $this->withToken('invalid')->getJson('/api/integrations/v1/me')->assertUnauthorized();
 
         $this->actingAs($admin)
-            ->delete(route('organizations.integrations.destroy', [$organization, $integration]))
+            ->post(route('organizations.integrations.revoke', [$organization, $integration]))
             ->assertRedirect();
 
         $this->withToken($token)->getJson('/api/integrations/v1/me')->assertUnauthorized();
+    }
+
+    public function test_a_revoked_client_app_can_be_restored_or_deleted(): void
+    {
+        $organization = $this->createLicensedOrganization();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+
+        $this->actingAs($admin)->post(route('organizations.integrations.store', $organization), [
+            'name' => 'Temporary Client',
+            'platform' => 'php',
+            'result_webhook_url' => 'https://client.example.com/webhooks/alignex/results',
+        ]);
+        $integration = ClientAppIntegration::query()->sole();
+
+        $this->actingAs($admin)
+            ->post(route('organizations.integrations.revoke', [$organization, $integration]))
+            ->assertRedirect();
+        $this->assertSame(ClientAppIntegration::STATUS_REVOKED, $integration->refresh()->status);
+
+        $this->actingAs($admin)
+            ->post(route('organizations.integrations.restore', [$organization, $integration]))
+            ->assertRedirect();
+        $this->assertSame(ClientAppIntegration::STATUS_ACTIVE, $integration->refresh()->status);
+        $this->assertNull($integration->revoked_at);
+
+        $this->actingAs($admin)
+            ->post(route('organizations.integrations.revoke', [$organization, $integration]))
+            ->assertRedirect();
+        $this->actingAs($admin)
+            ->delete(route('organizations.integrations.destroy', [$organization, $integration]))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('client_app_integrations', ['id' => $integration->id]);
     }
 
     public function test_rotating_a_client_app_token_invalidates_the_previous_token(): void

@@ -212,6 +212,12 @@ Route::middleware(['auth', 'portal.user', 'organization.license'])->group(functi
     Route::post('/organizations/{organization}/integrations/{integration}/rotate', [OrganizationClientIntegrationController::class, 'rotate'])
         ->whereNumber('integration')
         ->name('organizations.integrations.rotate');
+    Route::post('/organizations/{organization}/integrations/{integration}/revoke', [OrganizationClientIntegrationController::class, 'revoke'])
+        ->whereNumber('integration')
+        ->name('organizations.integrations.revoke');
+    Route::post('/organizations/{organization}/integrations/{integration}/restore', [OrganizationClientIntegrationController::class, 'restore'])
+        ->whereNumber('integration')
+        ->name('organizations.integrations.restore');
     Route::patch('/organizations/{organization}/integrations/{integration}/webhook', [OrganizationClientIntegrationController::class, 'updateWebhook'])
         ->whereNumber('integration')
         ->name('organizations.integrations.webhook');
@@ -231,6 +237,12 @@ Route::middleware(['auth', 'portal.user', 'organization.license'])->group(functi
     Route::post('/website-integrations/{integration}/rotate', [WebsiteIntegrationController::class, 'rotate'])
         ->whereNumber('integration')
         ->name('website-integrations.rotate');
+    Route::post('/website-integrations/{integration}/revoke', [WebsiteIntegrationController::class, 'revoke'])
+        ->whereNumber('integration')
+        ->name('website-integrations.revoke');
+    Route::post('/website-integrations/{integration}/restore', [WebsiteIntegrationController::class, 'restore'])
+        ->whereNumber('integration')
+        ->name('website-integrations.restore');
     Route::post('/website-integrations/{integration}/results/{delivery}/retry', [WebsiteIntegrationController::class, 'retryResult'])
         ->whereNumber(['integration', 'delivery'])
         ->name('website-integrations.results.retry');

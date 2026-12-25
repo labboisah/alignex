@@ -134,7 +134,6 @@ class WebsiteIntegrationController extends Controller
         int $integration,
         ClientAppOwnerService $owners,
         ClientAppCredentialService $credentials,
-        ClientAppIntegrationAuditService $audit,
     ): RedirectResponse {
         $owner = $this->owner($request->user(), $owners);
         $record = $this->integrationForOwner($owner, $integration);
@@ -162,10 +161,39 @@ class WebsiteIntegrationController extends Controller
     ): RedirectResponse {
         $owner = $this->owner($request->user(), $owners);
         $record = $this->integrationForOwner($owner, $integration);
+        $credentials->delete($record, $request->user(), $request);
+
+        return back()->with('success', 'Website integration permanently deleted.');
+    }
+
+    public function revoke(
+        Request $request,
+        int $integration,
+        ClientAppOwnerService $owners,
+        ClientAppCredentialService $credentials,
+        ClientAppIntegrationAuditService $audit,
+    ): RedirectResponse {
+        $owner = $this->owner($request->user(), $owners);
+        $record = $this->integrationForOwner($owner, $integration);
         $credentials->revoke($record);
         $audit->record($record, 'integration.revoked', [], $request->user(), $request);
 
         return back()->with('success', 'Website integration credentials revoked.');
+    }
+
+    public function restore(
+        Request $request,
+        int $integration,
+        ClientAppOwnerService $owners,
+        ClientAppCredentialService $credentials,
+        ClientAppIntegrationAuditService $audit,
+    ): RedirectResponse {
+        $owner = $this->owner($request->user(), $owners);
+        $record = $this->integrationForOwner($owner, $integration);
+        $credentials->restore($record);
+        $audit->record($record, 'integration.restored', [], $request->user(), $request);
+
+        return back()->with('success', 'Website integration restored.');
     }
 
     private function owner(User $user, ClientAppOwnerService $owners): Model

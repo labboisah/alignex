@@ -166,8 +166,33 @@ export default function ClientIntegrationGuide() {
                             <CodeBlock language="json">{`{
   "repositories": [
     {
-      "type": "vcs",
-      "url": "https://github.com/labboisah/alignex-package"
+      "type": "package",
+      "package": {
+        "name": "alignex/laravel",
+        "version": "dev-main",
+        "dist": {
+          "type": "zip",
+          "url": "https://codeload.github.com/labboisah/alignex-package/zip/refs/heads/main"
+        },
+        "require": {
+          "php": "^8.2",
+          "illuminate/contracts": "^12.0 || ^13.0",
+          "illuminate/database": "^12.0 || ^13.0",
+          "illuminate/http": "^12.0 || ^13.0",
+          "illuminate/support": "^12.0 || ^13.0",
+          "illuminate/validation": "^12.0 || ^13.0"
+        },
+        "autoload": {
+          "psr-4": {
+            "AlignEx\\\\Laravel\\\\": "packages/laravel/src/"
+          }
+        },
+        "extra": {
+          "laravel": {
+            "providers": ["AlignEx\\\\Laravel\\\\AlignExServiceProvider"]
+          }
+        }
+      }
     }
   ]
 }`}</CodeBlock>

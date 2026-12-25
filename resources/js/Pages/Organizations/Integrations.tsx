@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, KeyRound, Plus, RotateCw, ShieldOff } from 'lucide-react';
+import { Copy, KeyRound, Plus, RotateCw, ShieldOff, Trash2, Zap } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AlertBanner } from '@/Components/Platform/AlertBanner';
 import { PageHeader } from '@/Components/Platform/PageHeader';
@@ -293,7 +293,7 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                         </div>
                                         {canManage && (
                                             <div className="flex gap-2">
-                                                {hasApiIntegrationEntitlement && (
+                                                {integration.status === 'active' && hasApiIntegrationEntitlement && (
                                                     <Button
                                                         type="button"
                                                         variant="secondary"
@@ -313,8 +313,9 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                                         variant="danger"
                                                         onClick={() => {
                                                             if (window.confirm(`Revoke access for ${integration.name}?`)) {
-                                                                router.delete(
-                                                                    `${basePath}/${integration.id}`,
+                                                                router.post(
+                                                                    `${basePath}/${integration.id}/revoke`,
+                                                                    {},
                                                                     { preserveScroll: true },
                                                                 );
                                                             }
@@ -322,6 +323,41 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                                     >
                                                         <ShieldOff className="h-4 w-4" />
                                                         Revoke
+                                                    </Button>
+                                                )}
+                                                {integration.status === 'revoked' && hasApiIntegrationEntitlement && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        onClick={() => {
+                                                            if (window.confirm(`Restore access for ${integration.name}?`)) {
+                                                                router.post(
+                                                                    `${basePath}/${integration.id}/restore`,
+                                                                    {},
+                                                                    { preserveScroll: true },
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Zap className="h-4 w-4" />
+                                                        Restore
+                                                    </Button>
+                                                )}
+                                                {integration.status === 'revoked' && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="danger"
+                                                        onClick={() => {
+                                                            if (window.confirm(`Permanently delete ${integration.name}? This cannot be undone and is only available when there is no exam or result history.`)) {
+                                                                router.delete(
+                                                                    `${basePath}/${integration.id}`,
+                                                                    { preserveScroll: true },
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                        Delete
                                                     </Button>
                                                 )}
                                             </div>
