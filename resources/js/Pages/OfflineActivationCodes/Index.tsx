@@ -1,5 +1,5 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { Copy, KeyRound, Loader2, MonitorDown, Plus, ShieldCheck } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { AlertBanner, DataTable, PageHeader, PortalAppShell, StatusBadge } from '@/Components/Platform';
 import { Button } from '@/Components/ui/button';
@@ -34,6 +34,7 @@ type Props = {
 export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil }: Props) {
     const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
+    const [refreshingEntitlements, setRefreshingEntitlements] = useState(false);
     const { post, processing, errors } = useForm({});
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -51,6 +52,14 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
             setCopiedCodeId(code.id);
         } catch {
             setCopyError('Unable to copy automatically. Select the code text and copy it manually.');
+        }
+
+        function refreshEntitlements() {
+            setRefreshingEntitlements(true);
+            router.post('/organization/license/refresh', {}, {
+                preserveScroll: true,
+                onFinish: () => setRefreshingEntitlements(false),
+            });
         }
     }
 
@@ -71,6 +80,17 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                         </Button>
                         <Button asChild type="button" variant="outline">
                             <Link href="/registered-servers"><MonitorDown className="h-4 w-4" />Registered Servers</Link>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={refreshingEntitlements}
+                            onClick={refreshEntitlements}
+                        >
+                            {refreshingEntitlements
+                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                : <RefreshCw className="h-4 w-4" />}
+                            {refreshingEntitlements ? 'Refreshing entitlements...' : 'Refresh License Entitlements'}
                         </Button>
                     </div>
                 )}

@@ -10,7 +10,7 @@ Configure the KernelBridge API URL and an API token with the `licensing:entitlem
 KERNELBRIDGE_API_URL=https://kernelbridge.example/api/v1
 KERNELBRIDGE_API_TOKEN=<catalog-write-token>
 KERNELBRIDGE_PRODUCT_CODE=ALIGNEX
-ALIGNEX_ENTITLEMENT_CATALOG_REVISION=1
+ALIGNEX_ENTITLEMENT_CATALOG_REVISION=2
 ```
 
 Validate locally, then publish:

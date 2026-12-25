@@ -267,6 +267,14 @@ class OfflineActivationCodeController extends Controller
     {
         $creator = $code->creator;
         $owner = $this->activationOwner($code);
+        $licenseOwner = $code->licenseOwner
+            ?? $code->cbtCenter
+            ?? $code->organization
+            ?? $creator?->cbtCenter
+            ?? $creator?->organization;
+        $license = $licenseOwner
+            ? app(OrganizationLicenseEntitlements::class)->licenseFor($licenseOwner)
+            : null;
         $activeActivations = $code->activations
             ->where('status', 'activated')
             ->values();

@@ -19,6 +19,31 @@ class OfflineActivationCodeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_activation_code_screen_exposes_license_refresh_action(): void
+    {
+        $organization = Organization::factory()->create();
+        OrganizationLicenseAssociation::query()->create([
+            'organization_id' => $organization->id,
+            'provider' => 'kernelbridge',
+            'product_code' => 'ALIGNEX',
+            'license_uuid' => '33333333-3333-4333-8333-333333333333',
+            'subscription_uuid' => '44444444-4444-4444-8444-444444444444',
+            'status' => 'active',
+            'entitlements' => ['api_integration' => true],
+        ]);
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/offline-activation-codes')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('OfflineActivationCodes/Index')
+                ->where('canManageLicense', true));
+    }
+
     public function test_activation_code_detects_same_device_and_blocks_other_devices_until_reset(): void
     {
         $admin = User::factory()->create([

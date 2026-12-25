@@ -47,6 +47,10 @@ class PublishEntitlementCatalogCommandTest extends TestCase
             array_keys(PlanFeatures::labels()),
             array_keys(config('entitlement_framework.feature_capabilities')),
         );
+        $this->assertContains(
+            'alignex.feature.integrations.api-integration',
+            $capabilities->pluck('key')->all(),
+        );
     }
 
     public function test_catalog_check_only_validates_without_sending_a_request(): void
@@ -70,14 +74,14 @@ class PublishEntitlementCatalogCommandTest extends TestCase
             'https://kernelbridge.example/api/v1/platform/entitlement-catalogs' => Http::response([
                 'data' => [
                     'product_code' => 'ALIGNEX',
-                    'catalog_revision' => 1,
+                    'catalog_revision' => 2,
                     'idempotent' => false,
                 ],
             ]),
         ]);
 
         $this->artisan('kernelbridge:publish-entitlement-catalog')
-            ->expectsOutputToContain('Published AlignEx entitlement catalog revision 1.')
+            ->expectsOutputToContain('Published AlignEx entitlement catalog revision 2.')
             ->assertExitCode(0);
 
         Http::assertSent(function (ClientRequest $request): bool {

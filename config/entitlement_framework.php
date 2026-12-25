@@ -3,7 +3,7 @@
 return [
     'schema_version' => 1,
     'product_code' => env('KERNELBRIDGE_PRODUCT_CODE', 'ALIGNEX'),
-    'catalog_revision' => (int) env('ALIGNEX_ENTITLEMENT_CATALOG_REVISION', 1),
+    'catalog_revision' => (int) env('ALIGNEX_ENTITLEMENT_CATALOG_REVISION', 2),
     'module_groups' => [
         'core-delivery' => ['exam-delivery', 'question-management', 'candidate-management'],
         'center-operations' => ['center-operations', 'proctoring'],
