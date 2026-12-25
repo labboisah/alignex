@@ -38,6 +38,8 @@ use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use App\Services\Licensing\KernelBridgePlatformCredentialProvider;
+use KernelBridge\LicensingClient\Platform\PlatformCredentialProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,7 +48,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(
+            PlatformCredentialProvider::class,
+            KernelBridgePlatformCredentialProvider::class,
+        );
     }
 
     /**

@@ -203,34 +203,52 @@ class KernelBridgeLicenseService
 
         $this->assertConfigured('license');
 
-        $apiBaseUrl = (string) data_get($license->provider_metadata, 'api_base_url', config('kernelbridge.api_url'));
+        $apiBaseUrl = rtrim((string) config('kernelbridge.api_url'), '/');
+        if ($apiBaseUrl === '') {
+            $apiBaseUrl = rtrim((string) data_get($license->provider_metadata, 'api_base_url', ''), '/');
+        }
         $linkUuid = data_get($license->provider_metadata, 'account_link_uuid');
         $linkStatus = data_get($license->provider_metadata, 'account_link_status');
         if (is_string($linkUuid) && $linkUuid !== '') {
             $linkResponse = $this->client($apiBaseUrl)->get('/platform/account-links/'.rawurlencode($linkUuid));
-            $this->failOnError($linkResponse, 'license');
-            $link = $linkResponse->json('data', []);
-            if (! is_array($link) || ($link['license_uuid'] ?? null) !== $license->license_uuid
-                || ($link['business_uuid'] ?? null) !== $license->business_uuid) {
-                throw ValidationException::withMessages(['license' => 'KernelBridge returned account-link data for a different license or account.']);
+            if ($linkResponse->successful()) {
+                $link = $linkResponse->json('data', []);
+                if (! is_array($link) || ($link['license_uuid'] ?? null) !== $license->license_uuid
+                    || ($link['business_uuid'] ?? null) !== $license->business_uuid) {
+                    throw ValidationException::withMessages(['license' => 'KernelBridge returned account-link data for a different license or account.']);
+                }
+                $linkStatus = $link['status'] ?? $linkStatus;
+                $metadata = (array) $license->provider_metadata;
+                $metadata['account_link_status'] = $linkStatus;
+                $metadata['provider_status'] = $link['license_status'] ?? $metadata['provider_status'] ?? 'active';
+                $license->forceFill([
+                    'status' => $linkStatus === 'approved' ? ($link['license_status'] ?? 'active') : ($linkStatus ?? 'pending'),
+                    'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
+                    'grace_expires_at' => $link['grace_expires_at'] ?? $license->grace_expires_at,
+                    'entitlements' => $this->normalizeEntitlements($link['entitlements'] ?? $license->entitlements),
+                    'provider_metadata' => $metadata,
+                    'last_verified_at' => now(),
+                ])->save();
+            } elseif (! in_array($linkResponse->status(), [403, 404], true)) {
+                $this->failOnError($linkResponse, 'license');
             }
-            $linkStatus = $link['status'] ?? $linkStatus;
-            $metadata = (array) $license->provider_metadata;
-            $metadata['account_link_status'] = $linkStatus;
-            $metadata['provider_status'] = $link['license_status'] ?? $metadata['provider_status'] ?? 'active';
-            $license->forceFill([
-                'status' => $linkStatus === 'approved' ? ($link['license_status'] ?? 'active') : ($linkStatus ?? 'pending'),
-                'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
-                'grace_expires_at' => $link['grace_expires_at'] ?? $license->grace_expires_at,
-                'entitlements' => $this->normalizeEntitlements($link['entitlements'] ?? $license->entitlements),
-                'provider_metadata' => $metadata,
-                'last_verified_at' => now(),
-            ])->save();
         }
 
         $subscriptionResponse = $this->client($apiBaseUrl)->get('/subscriptions/status', ['subscription_uuid' => $license->subscription_uuid]);
-        $this->failOnError($subscriptionResponse, 'license');
         $entitlementsResponse = $this->client($apiBaseUrl)->get('/entitlements', ['subscription_uuid' => $license->subscription_uuid]);
+
+        if ($subscriptionResponse->status() === 404) {
+            throw ValidationException::withMessages([
+                'license' => 'KernelBridge could not find the stored subscription. Verify that the configured API credential belongs to this AlignEx product and subscription.',
+            ]);
+        }
+        if ($entitlementsResponse->status() === 404) {
+            throw ValidationException::withMessages([
+                'license' => 'KernelBridge could not find entitlements for the stored subscription. Verify the configured API credential and subscription linkage.',
+            ]);
+        }
+
+        $this->failOnError($subscriptionResponse, 'license');
         $this->failOnError($entitlementsResponse, 'license');
 
         $subscription = $subscriptionResponse->json('data', []);
@@ -500,6 +518,10 @@ class KernelBridgeLicenseService
 
         if ($response->status() === 403 && $message === 'This credential is restricted to installation licensing.') {
             $message = 'AlignEx is using an installation-only KernelBridge credential. Ask the deployment administrator to configure a product platform credential with the licensing:account-link scope in KERNELBRIDGE_API_TOKEN.';
+        }
+        if ($response->status() === 403
+            && str_contains((string) $response->json('error.message'), 'insufficient_scope')) {
+            $message = 'The configured KernelBridge API credential lacks the required licensing:account-link or entitlement scope. Configure a product-platform credential in KERNELBRIDGE_API_TOKEN.';
         }
 
         throw ValidationException::withMessages([$field => (string) $message]);

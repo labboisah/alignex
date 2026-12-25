@@ -1107,6 +1107,48 @@ class KernelBridgeLicensingTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_refresh_owner_uses_configured_api_and_fetches_namespaced_api_integration_grant(): void
+    {
+        config([
+            'kernelbridge.api_url' => 'https://current-kernelbridge.test/api/v1',
+            'kernelbridge.api_token' => 'product-api-token',
+        ]);
+
+        $organization = Organization::factory()->create();
+        $license = $this->license($organization, ['api_integration' => false]);
+        $license->forceFill([
+            'provider_metadata' => [
+                ...(array) $license->provider_metadata,
+                'api_base_url' => 'http://stale-kernelbridge.test/api/v1',
+                'account_link_status' => 'approved',
+                'account_link_uuid' => '33333333-3333-4333-8333-333333333333',
+            ],
+        ])->save();
+
+        Http::fake([
+            'https://current-kernelbridge.test/api/v1/platform/account-links/*' => Http::response([], 403),
+            'https://current-kernelbridge.test/api/v1/subscriptions/status*' => Http::response([
+                'data' => ['uuid' => self::SUBSCRIPTION, 'status' => 'active', 'plan' => ['uuid' => 'p', 'name' => 'Pro']],
+            ]),
+            'https://current-kernelbridge.test/api/v1/entitlements*' => Http::response([
+                'data' => [
+                    'subscription_uuid' => self::SUBSCRIPTION,
+                    'entitlements' => [
+                        ['key' => 'alignex.feature.integrations.api-integration', 'enabled' => true, 'limit' => null],
+                    ],
+                ],
+            ]),
+        ]);
+
+        app(\App\Services\Licensing\KernelBridgeLicenseService::class)->refreshOwner($organization);
+
+        $this->assertTrue(
+            $license->refresh()->entitlements['alignex.feature.integrations.api-integration']
+        );
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://current-kernelbridge.test/api/v1/subscriptions/status'));
+        Http::assertNotSent(fn ($request): bool => str_starts_with($request->url(), 'http://stale-kernelbridge.test'));
+    }
+
     public function test_reconcile_command_refreshes_licenses_and_records_failures(): void
     {
         $organization = Organization::factory()->create();

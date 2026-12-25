@@ -78,24 +78,6 @@ class OrganizationLicenseActivationPage extends Component
         }
     }
 
-    public function refreshLicenseEntitlements(KernelBridgeLicenseService $licenses): void
-    {
-        $this->resetErrorBag();
-        $owner = $this->licenseOwner();
-        if (! $this->allowRequest($owner, 'entitlements', 30)) {
-            return;
-        }
-
-        try {
-            $licenses->refreshOwner($owner);
-            session()->flash('status', 'License entitlements refreshed from KernelBridge.');
-        } catch (ValidationException $exception) {
-            $this->addValidationErrors($exception);
-        } catch (ConnectionException $exception) {
-            $this->reportConnectionFailure($exception);
-        }
-    }
-
     public function requestAccountLinkAgain(KernelBridgeLicenseService $licenses): void
     {
         $this->resetErrorBag();
