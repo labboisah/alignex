@@ -1148,6 +1148,57 @@ class KernelBridgeLicensingTest extends TestCase
         $this->assertTrue($updated->entitlements['delivery_offline']);
     }
 
+    public function test_refresh_owner_merges_subscription_plan_features_and_preserves_empty_existing_grants(): void
+    {
+        config([
+            'kernelbridge.api_url' => 'https://current-kernelbridge.test/api/v1',
+            'kernelbridge.api_token' => 'product-api-token',
+        ]);
+
+        $organization = Organization::factory()->create();
+        $license = $this->license($organization, ['delivery_online' => 'enabled']);
+        $license->forceFill([
+            'provider_metadata' => [
+                ...(array) $license->provider_metadata,
+                'account_link_status' => 'approved',
+                'account_link_uuid' => null,
+            ],
+        ])->save();
+
+        Http::fake([
+            'https://current-kernelbridge.test/api/v1/subscriptions/status*' => Http::response([
+                'data' => [
+                    'uuid' => self::SUBSCRIPTION,
+                    'status' => 'active',
+                    'plan' => [
+                        'uuid' => 'feeactive-plan',
+                        'name' => 'Feeactive',
+                        'features' => [
+                            'delivery_online' => 'enabled',
+                            'delivery_offline' => 'enabled',
+                            'max_candidates' => '2500',
+                            'max_exams_per_month' => '25',
+                            'max_server_installations' => '1',
+                        ],
+                    ],
+                ],
+            ]),
+            'https://current-kernelbridge.test/api/v1/entitlements*' => Http::response([
+                'data' => [
+                    'subscription_uuid' => self::SUBSCRIPTION,
+                    'entitlements' => [],
+                ],
+            ]),
+        ]);
+
+        app(\App\Services\Licensing\KernelBridgeLicenseService::class)->refreshOwner($organization);
+
+        $updated = $license->refresh();
+        $this->assertSame('Feeactive', data_get($updated->provider_metadata, 'plan_name'));
+        $this->assertSame('enabled', $updated->entitlements['delivery_online']);
+        $this->assertSame('2500', $updated->entitlements['max_candidates']);
+    }
+
     public function test_refresh_owner_uses_configured_api_and_fetches_namespaced_api_integration_grant(): void
     {
         config([

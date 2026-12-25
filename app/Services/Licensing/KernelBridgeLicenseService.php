@@ -271,6 +271,19 @@ class KernelBridgeLicenseService
         $metadata['provider_status'] = $subscription['status'] ?? $license->status;
         unset($metadata['last_reconcile_error'], $metadata['last_reconcile_error_at']);
 
+        $refreshedEntitlements = [
+            ...$this->normalizeEntitlements(
+                $this->extractEntitlementPayload($subscription),
+            ),
+            ...$this->normalizeEntitlements(
+                $this->extractEntitlementPayload($entitlements),
+            ),
+        ];
+        $existingEntitlements = (array) $license->entitlements;
+        $entitlementProjection = $refreshedEntitlements === []
+            ? $existingEntitlements
+            : [...$existingEntitlements, ...$refreshedEntitlements];
+
         $license->forceFill([
             'status' => $linkStatus === null || $linkStatus === 'approved'
                 ? ($subscription['status'] ?? $license->status)
@@ -278,9 +291,7 @@ class KernelBridgeLicenseService
             'expires_at' => $subscription['ends_at'] ?? null,
             'grace_expires_at' => $subscription['grace_ends_at'] ?? null,
             'provider_metadata' => $metadata,
-            'entitlements' => $this->normalizeEntitlements(
-                $this->extractEntitlementPayload($entitlements),
-            ),
+            'entitlements' => $entitlementProjection,
             'last_verified_at' => now(),
         ])->save();
 
