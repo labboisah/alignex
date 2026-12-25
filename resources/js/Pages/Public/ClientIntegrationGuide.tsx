@@ -1,7 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Code2, KeyRound, Send, ShieldCheck, Webhook } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Code2, KeyRound, Send, ShieldCheck, Webhook } from 'lucide-react';
 import { ReactNode } from 'react';
 import { Button } from '@/Components/ui/button';
+import { DocumentationLayout } from '@/Components/Public/DocumentationLayout';
 
 const packageExample = `{
   "contract_version": "alignex.exam-package.v1",
@@ -127,27 +128,12 @@ function StepCard({ number, title, children }: { number: number; title: string; 
 
 export default function ClientIntegrationGuide() {
     return (
-        <>
+        <DocumentationLayout title="Client website integration">
             <Head title="Client Website Integration Guide | AlignEx" />
-            <main className="min-h-screen bg-surface text-slateDark">
-                <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur">
-                    <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8">
-                        <Link href="/" className="flex items-center gap-3">
-                            <img src="/images/brand-logo.png" alt="AlignEx" className="h-12 w-auto max-w-[190px] object-contain" />
-                        </Link>
-                        <div className="flex items-center gap-3">
-                            <Link href="/documentation" className="hidden text-sm font-semibold text-slate-600 hover:text-primary sm:inline">Public documentation</Link>
-                            <Button asChild variant="secondary"><Link href="/register-admin">Get started</Link></Button>
-                        </div>
-                    </nav>
-                </header>
-
+            <>
                 <section className="border-b border-border bg-white">
-                    <div className="mx-auto max-w-5xl px-6 py-12 lg:px-8">
-                        <Link href="/documentation" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
-                            <ArrowLeft className="h-4 w-4" /> Documentation
-                        </Link>
-                        <div className="mt-6 inline-flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-1 text-sm font-semibold text-primary">
+                    <div className="mx-auto max-w-5xl py-8">
+                        <div className="inline-flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-1 text-sm font-semibold text-primary">
                             <Code2 className="h-4 w-4" /> Developer guide
                         </div>
                         <h1 className="mt-4 text-4xl font-bold leading-tight text-primaryDark lg:text-5xl">Connect your exam website to AlignEx</h1>
@@ -162,7 +148,7 @@ export default function ClientIntegrationGuide() {
                     </div>
                 </section>
 
-                <section className="mx-auto max-w-5xl space-y-5 px-6 py-10 lg:px-8">
+                <section className="mx-auto max-w-5xl space-y-5 py-8">
                     <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
                         <strong>Integration model:</strong> Your website remains the system of record. Laravel 12/13 sites can use the AlignEx Laravel package, which adds its own <code>alignex_*</code> tables without rewriting your existing schema. Other server stacks can integrate directly with the live API using the procedure below; maintained Node.js and Python SDKs are not available yet. Offline Center Server fetching and synchronization are outside this integration.
                     </div>
@@ -345,11 +331,7 @@ ALIGNEX_WEBHOOK_SECRET=<webhook-secret>`}</CodeBlock>
                         </div>
                     </section>
                 </section>
-
-                <footer className="border-t border-border bg-white">
-                    <div className="mx-auto max-w-7xl px-6 py-8 text-sm text-slate-500 lg:px-8">AlignEx developer documentation for client-owned exam applications.</div>
-                </footer>
-            </main>
-        </>
+            </>
+        </DocumentationLayout>
     );
 }

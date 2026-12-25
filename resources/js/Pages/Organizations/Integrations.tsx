@@ -61,8 +61,8 @@ type Props = {
     organization?: { id: number; name: string };
     owner?: { id: number; name: string; type: string };
     actionBasePath?: string;
-    integrations: Integration[];
-    deliveries: DeliveryPage;
+    integrations?: Integration[] | null;
+    deliveries?: DeliveryPage | null;
     canManage: boolean;
     hasApiIntegrationEntitlement: boolean;
     client_integration_credentials?: Credentials | null;
@@ -71,6 +71,19 @@ type Props = {
 export default function OrganizationIntegrations({ organization, owner, actionBasePath, integrations, deliveries, canManage, hasApiIntegrationEntitlement }: Props) {
     const entity = owner ?? organization ?? { id: 0, name: 'Entity' };
     const basePath = actionBasePath ?? `/organizations/${entity.id}/integrations`;
+    const safeIntegrations = Array.isArray(integrations) ? integrations : [];
+    const safeDeliveries: DeliveryPage = deliveries && Array.isArray(deliveries.data)
+        ? deliveries
+        : {
+            data: [],
+            current_page: 1,
+            last_page: 1,
+            from: null,
+            to: null,
+            total: 0,
+            prev_page_url: null,
+            next_page_url: null,
+        };
     const { client_integration_credentials: credentials } = usePage<Props>().props;
     const form = useForm({ name: '', platform: '', result_webhook_url: '' });
     const [copiedConfig, setCopiedConfig] = useState<string | null>(null);
@@ -224,13 +237,13 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
 
                 <div className="rounded-md border border-border bg-white p-5 shadow-sm">
                     <h2 className="text-base font-semibold text-slateDark">Registered apps</h2>
-                    {integrations.length === 0 ? (
+                    {safeIntegrations.length === 0 ? (
                         <div className="mt-4 rounded-md border border-dashed border-border p-6 text-sm text-slate-500">
                             No client apps are registered yet.
                         </div>
                     ) : (
                         <div className="mt-4 space-y-3">
-                            {integrations.map((integration) => (
+                            {safeIntegrations.map((integration) => (
                                 <article key={integration.id} className="rounded-md border border-border p-4">
                                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                         <div>
@@ -253,7 +266,7 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                                                 {integration.last_used_at ? new Date(integration.last_used_at).toLocaleString() : 'Never'}
                                             </p>
                                             <p className="mt-1 text-xs text-slate-500">
-                                                Scopes: {integration.scopes.join(', ')}
+                                                Scopes: {Array.isArray(integration.scopes) ? integration.scopes.join(', ') : '—'}
                                             </p>
                                             {canManage && <form
                                                 className="mt-3 flex flex-col gap-2 sm:flex-row"
@@ -325,14 +338,14 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                     <p className="mt-1 text-sm text-slate-500">
                         A result is confirmed only after the client app stores it and acknowledges its event ID. Unacknowledged results remain retryable.
                     </p>
-                    {deliveries.total === 0 ? (
+                    {safeDeliveries.total === 0 ? (
                         <div className="mt-4 rounded-md border border-dashed border-border p-6 text-sm text-slate-500">
                             No exam result delivery records found.
                         </div>
                     ) : (
                         <div className="mt-4 space-y-3">
-                            {deliveries.data.map((delivery) => {
-                                const integration = integrations.find((item) => item.id === delivery.client_app_integration_id);
+                            {safeDeliveries.data.map((delivery) => {
+                                const integration = safeIntegrations.find((item) => item.id === delivery.client_app_integration_id);
                                 const acknowledged = delivery.acknowledged_at !== null;
                                 const awaitingAcknowledgement = !acknowledged && delivery.delivered_at !== null;
                                 return (
@@ -377,22 +390,22 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                             })}
                             <div className="flex items-center justify-between pt-2 text-sm text-slate-500">
                                 <span>
-                                    Showing {deliveries.from ?? 0}–{deliveries.to ?? 0} of {deliveries.total}
+                                    Showing {safeDeliveries.from ?? 0}–{safeDeliveries.to ?? 0} of {safeDeliveries.total}
                                 </span>
                                 <div className="flex gap-2">
                                     <Button
                                         type="button"
                                         variant="secondary"
-                                        disabled={!deliveries.prev_page_url}
-                                        onClick={() => router.get(basePath, { page: deliveries.current_page - 1 }, { preserveScroll: true })}
+                                        disabled={!safeDeliveries.prev_page_url}
+                                        onClick={() => router.get(basePath, { page: safeDeliveries.current_page - 1 }, { preserveScroll: true })}
                                     >
                                         Previous
                                     </Button>
                                     <Button
                                         type="button"
                                         variant="secondary"
-                                        disabled={!deliveries.next_page_url}
-                                        onClick={() => router.get(basePath, { page: deliveries.current_page + 1 }, { preserveScroll: true })}
+                                        disabled={!safeDeliveries.next_page_url}
+                                        onClick={() => router.get(basePath, { page: safeDeliveries.current_page + 1 }, { preserveScroll: true })}
                                     >
                                         Next
                                     </Button>

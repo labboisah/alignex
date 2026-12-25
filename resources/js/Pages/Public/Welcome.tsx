@@ -14,6 +14,7 @@ import {
     GraduationCap,
     Laptop,
     LockKeyhole,
+    LogIn,
     Menu,
     MonitorDot,
     RadioTower,
@@ -21,6 +22,7 @@ import {
     Signal,
     TabletSmartphone,
     Users,
+    UserPlus,
     WifiOff,
     X,
 } from 'lucide-react';
@@ -157,40 +159,45 @@ export default function PublicWelcome({ landing = {} }: { landing?: LandingConte
 function Navbar() {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const navLinks = [
-        { href: '#overview', label: 'Overview' },
-        { href: '#solutions', label: 'Solutions' },
-        { href: '#delivery', label: 'Delivery' },
-        { href: '#security', label: 'Security' },
-        { href: '#workflow', label: 'Workflow' },
+        { href: '#solutions', label: 'Solutions', icon: Building2 },
+        { href: '#delivery', label: 'Delivery', icon: TabletSmartphone },
+        { href: '#security', label: 'Security', icon: ShieldCheck },
+        { href: '#workflow', label: 'Workflow', icon: Activity },
     ];
 
     return (
         <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur">
-            <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <nav className="mx-auto max-w-screen-xl px-4 sm:px-8 lg:px-10">
                 <div className="flex h-16 items-center justify-between">
                     <Link href="/" className="flex min-w-0 items-center gap-3">
                         <img src="/images/brand-logo.png" alt="AlignEx" className="h-10 w-auto max-w-[150px] object-contain sm:h-12 sm:max-w-[190px]" />
                     </Link>
-                    <div className="hidden items-center gap-6 text-sm font-semibold text-slate-600 lg:flex">
-                        {navLinks.map((link) => (
-                            <a key={link.href} href={link.href} className="hover:text-primary">{link.label}</a>
+                    <div className="hidden items-center gap-4 text-sm font-semibold text-slate-600 2xl:flex">
+                        {navLinks.map(({ href, label, icon: Icon }) => (
+                            <a key={href} href={href} className="inline-flex items-center gap-1.5 whitespace-nowrap hover:text-primary">
+                                <Icon className="h-4 w-4" />
+                                {label}
+                            </a>
                         ))}
                     </div>
-                    <div className="hidden items-center gap-2 md:flex">
-                        <Button asChild variant="ghost">
-                            <Link href="/login">Login</Link>
+                    <div className="hidden items-center gap-1 md:flex">
+                        <Button asChild variant="ghost" size="sm">
+                            <Link href="/documentation" className="gap-1.5"><BookOpenCheck className="h-4 w-4" />Docs</Link>
                         </Button>
-                        <Button asChild variant="ghost" className="hidden xl:inline-flex">
-                            <Link href="/verify-certificate">Verify Certificate</Link>
+                        <Button asChild variant="ghost" size="sm">
+                            <Link href="/login" className="gap-1.5"><LogIn className="h-4 w-4" />Login</Link>
                         </Button>
-                        <Button asChild variant="secondary">
-                            <Link href="/exam/login">Candidate Exam</Link>
+                        <Button asChild variant="ghost" size="sm" className="hidden 2xl:inline-flex">
+                            <Link href="/verify-certificate" className="gap-1.5"><FileCheck2 className="h-4 w-4" />Verify Certificate</Link>
                         </Button>
-                        <Button asChild variant="secondary">
-                            <Link href="/candidate-result">Check Result</Link>
+                        <Button asChild variant="secondary" size="sm">
+                            <Link href="/exam/login" className="gap-1.5"><ClipboardCheck className="h-4 w-4" />Exam</Link>
                         </Button>
-                        <Button asChild>
-                            <Link href="/register-admin">Register</Link>
+                        <Button asChild variant="secondary" size="sm">
+                            <Link href="/candidate-result" className="gap-1.5"><BarChart3 className="h-4 w-4" />Result</Link>
+                        </Button>
+                        <Button asChild size="sm">
+                            <Link href="/register-admin" className="gap-1.5"><UserPlus className="h-4 w-4" />Register</Link>
                         </Button>
                     </div>
                     <button
@@ -206,32 +213,41 @@ function Navbar() {
                 {mobileMenuOpen && (
                     <div className="border-t border-border py-4 md:hidden">
                         <div className="grid gap-1 text-sm font-semibold text-slate-600">
-                            {navLinks.map((link) => (
+                            {navLinks.map(({ href, label, icon: Icon }) => (
                                 <a
-                                    key={link.href}
-                                    href={link.href}
-                                    className="rounded-md px-3 py-2 hover:bg-green-50 hover:text-primary"
+                                    key={href}
+                                    href={href}
+                                    className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-green-50 hover:text-primary"
                                     onClick={() => setMobileMenuOpen(false)}
                                 >
-                                    {link.label}
+                                    <Icon className="h-4 w-4" />
+                                    {label}
                                 </a>
                             ))}
+                            <Link
+                                href="/documentation"
+                                className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-green-50 hover:text-primary"
+                                onClick={() => setMobileMenuOpen(false)}
+                            >
+                                <BookOpenCheck className="h-4 w-4" />
+                                Docs
+                            </Link>
                         </div>
                         <div className="mt-4 grid gap-2">
                             <Button asChild variant="secondary" className="w-full justify-center">
-                                <Link href="/login">Login</Link>
+                                <Link href="/login" className="gap-2"><LogIn className="h-4 w-4" />Login</Link>
                             </Button>
                             <Button asChild variant="secondary" className="w-full justify-center">
-                                <Link href="/exam/login">Candidate Exam</Link>
+                                <Link href="/exam/login" className="gap-2"><ClipboardCheck className="h-4 w-4" />Exam</Link>
                             </Button>
                             <Button asChild variant="secondary" className="w-full justify-center">
-                                <Link href="/candidate-result">Check Result</Link>
+                                <Link href="/candidate-result" className="gap-2"><BarChart3 className="h-4 w-4" />Result</Link>
                             </Button>
                             <Button asChild variant="secondary" className="w-full justify-center">
-                                <Link href="/verify-certificate">Verify Certificate</Link>
+                                <Link href="/verify-certificate" className="gap-2"><FileCheck2 className="h-4 w-4" />Verify Certificate</Link>
                             </Button>
                             <Button asChild className="w-full justify-center">
-                                <Link href="/register-admin">Register Institution</Link>
+                                <Link href="/register-admin" className="gap-2"><UserPlus className="h-4 w-4" />Register Institution</Link>
                             </Button>
                         </div>
                     </div>
@@ -244,7 +260,7 @@ function Navbar() {
 function HeroSection({ hero, metrics, activity, candidateMockup }: { hero: Required<NonNullable<LandingContent['hero']>>; metrics: LandingMetric[]; activity: NonNullable<LandingContent['activity']>; candidateMockup: NonNullable<LandingContent['candidateMockup']> }) {
     return (
         <section id="overview" className="border-b border-border bg-white">
-            <div className="mx-auto grid max-w-7xl gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[0.95fr_1.05fr] lg:px-8 lg:py-20">
+            <div className="mx-auto grid max-w-screen-xl gap-10 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[0.95fr_1.05fr] lg:px-12 lg:py-20">
                 <div className="flex flex-col justify-center">
                     <img src="/images/brand-logo.png" alt="AlignEx" className="mb-6 h-16 w-fit max-w-full object-contain sm:mb-8 sm:h-20" />
                     <div className="mb-5 inline-flex w-fit items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-1 text-sm font-semibold text-primary">
@@ -265,7 +281,7 @@ function HeroSection({ hero, metrics, activity, candidateMockup }: { hero: Requi
                             <Link href="/exam/login">Write Exam</Link>
                         </Button>
                         <Button asChild variant="secondary" className="h-11 w-full justify-center sm:w-auto">
-                            <Link href="/candidate-result">Check Result</Link>
+                            <Link href="/candidate-result">Result</Link>
                         </Button>
                         <Button asChild variant="secondary" className="h-11 w-full justify-center sm:w-auto">
                             <Link href="/verify-certificate">Verify Certificate</Link>
@@ -337,7 +353,7 @@ function HeroMockup({ metrics, activity, candidateMockup }: { metrics: LandingMe
                 </div>
             </div>
             <div className="relative rounded-lg border border-border bg-white shadow-xl sm:absolute sm:bottom-6 sm:right-0 sm:w-[68%]">
-                <MockupChrome title="Candidate Exam" compact />
+                <MockupChrome title="Exam" compact />
                 <div className="p-4">
                     <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
@@ -366,7 +382,7 @@ function HeroMockup({ metrics, activity, candidateMockup }: { metrics: LandingMe
 function OperationsSection({ operations }: { operations: LandingMetric[] }) {
     return (
         <section className="border-b border-border bg-white">
-            <div className="mx-auto max-w-7xl px-6 py-8 lg:px-8">
+            <div className="mx-auto max-w-screen-xl px-5 py-8 sm:px-8 lg:px-12">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                     {operations.map(({ label, value }) => (
                         <div key={label} className="rounded-md border border-border bg-surface p-4">
@@ -385,7 +401,7 @@ function MockupSection({ metrics }: { metrics: LandingMetric[] }) {
     const bankCount = metrics.find((item) => item.label === 'Question Banks')?.value ?? '0';
 
     return (
-        <section className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+        <section className="mx-auto max-w-screen-xl px-5 py-16 sm:px-8 lg:px-12">
             <SectionHeading
                 eyebrow="Platform experience"
                 title="Focused workspaces for every examination role"
@@ -440,7 +456,7 @@ function MockupSection({ metrics }: { metrics: LandingMetric[] }) {
 function SolutionsSection({ solutions }: { solutions: LandingCard[] }) {
     return (
         <section id="solutions" className="border-y border-border bg-white">
-            <div className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+            <div className="mx-auto max-w-screen-xl px-5 py-16 sm:px-8 lg:px-12">
                 <SectionHeading eyebrow="Solutions" title="One CBT foundation for many exam programs" />
                 <div className="grid gap-5 md:grid-cols-3">
                     {solutions.map(({ title, body, icon }) => {
@@ -460,7 +476,7 @@ function SolutionsSection({ solutions }: { solutions: LandingCard[] }) {
 
 function FeaturesSection({ features }: { features: LandingCard[] }) {
     return (
-        <section id="delivery" className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+        <section id="delivery" className="mx-auto max-w-screen-xl px-5 py-16 sm:px-8 lg:px-12">
             <SectionHeading
                 eyebrow="Delivery"
                 title="Built for exam teams, supervisors, and candidates"
@@ -495,7 +511,7 @@ function SecuritySection() {
 
     return (
         <section id="security" className="border-y border-border bg-slateDark text-white">
-            <div className="mx-auto grid max-w-7xl gap-10 px-6 py-16 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
+            <div className="mx-auto grid max-w-screen-xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:px-12">
                 <div>
                     <p className="text-sm font-semibold uppercase text-accent">Security</p>
                     <h2 className="mt-2 text-3xl font-bold">Exam integrity is designed into the platform boundary.</h2>
@@ -519,7 +535,7 @@ function SecuritySection() {
 
 function WorkflowSection({ workflow }: { workflow: LandingStep[] }) {
     return (
-        <section id="workflow" className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+        <section id="workflow" className="mx-auto max-w-screen-xl px-5 py-16 sm:px-8 lg:px-12">
             <SectionHeading eyebrow="Workflow" title="From question bank to released results" />
             <div className="grid gap-5 md:grid-cols-4">
                 {workflow.map(({ title, body }, index) => (
@@ -537,7 +553,7 @@ function WorkflowSection({ workflow }: { workflow: LandingStep[] }) {
 function TrustSection({ stats }: { stats: LandingStat[] }) {
     return (
         <section className="border-y border-border bg-white">
-            <div className="mx-auto max-w-7xl px-6 py-14 lg:px-8">
+            <div className="mx-auto max-w-screen-xl px-5 py-14 sm:px-8 lg:px-12">
                 <div className="grid gap-6 md:grid-cols-[0.9fr_1.1fr] md:items-center">
                     <div>
                         <p className="text-sm font-semibold uppercase text-primary">Trust signals</p>
@@ -566,7 +582,7 @@ function FinalCta() {
     ];
 
     return (
-        <section className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+        <section className="mx-auto max-w-screen-xl px-5 py-16 sm:px-8 lg:px-12">
             <div className="rounded-lg bg-primaryDark px-6 py-10 text-white sm:px-10">
                 <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-start">
                     <div>
@@ -606,7 +622,7 @@ function FinalCta() {
 function Footer() {
     return (
         <footer className="border-t border-border bg-white">
-            <div className="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-8">
+            <div className="mx-auto flex max-w-screen-xl flex-col gap-4 px-5 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12">
                 <div className="font-semibold text-primaryDark">AlignEx</div>
                 <div className="flex flex-wrap gap-4">
                     <a href="#solutions" className="hover:text-primary">Solutions</a>
@@ -615,7 +631,7 @@ function Footer() {
                     <Link href="/pricing" className="hover:text-primary">Pricing</Link>
                     <Link href="/autoboot-client/download" className="hover:text-primary">Autoboot Client Package</Link>
                     <Link href="/login" className="hover:text-primary">Login</Link>
-                    <Link href="/exam/login" className="hover:text-primary">Candidate Exam</Link>
+                    <Link href="/exam/login" className="hover:text-primary">Exam</Link>
                     <Link href="/verify-certificate" className="hover:text-primary">Verify Certificate</Link>
                 </div>
             </div>

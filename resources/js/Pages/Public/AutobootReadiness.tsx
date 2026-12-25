@@ -1,7 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Gauge, Laptop, Network, ShieldCheck, UploadCloud } from 'lucide-react';
 import { ReactNode } from 'react';
 import { Button } from '@/Components/ui/button';
+import { DocumentationLayout } from '@/Components/Public/DocumentationLayout';
 
 type GuideStep = { title: string; body: string };
 
@@ -25,10 +26,9 @@ const checks: GuideStep[] = [
 
 export default function AutobootReadiness() {
     return (
-        <>
+        <DocumentationLayout title="Autoboot readiness">
             <Head title="Autoboot Readiness Guide" />
-            <main className="min-h-screen bg-surface text-slateDark">
-                <PublicNav />
+            <>
                 <Hero />
                 <section className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
                     <SectionHeading eyebrow="Before the exam" title="Prepare the center in a controlled sequence" body="Autoboot is a synthetic readiness drill. It validates the center's server, LAN, client devices, local storage, and reporting path before real candidates are admitted." />
@@ -37,7 +37,7 @@ export default function AutobootReadiness() {
                     </div>
                 </section>
 
-                <section className="border-y border-border bg-white">
+                <section id="configuration" className="scroll-mt-24 border-y border-border bg-white">
                     <div className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
                         <SectionHeading eyebrow="Configuration" title="What administrators should configure" body="Select one of the supported capacity tiers: 15, 25, 50, 100, 150, 200, or 250 candidates. Autoboot tests the selected capacity plus a 15% synthetic backup, rounded up to a whole client." />
                         <div className="mt-7 grid gap-5 lg:grid-cols-3">
@@ -64,7 +64,7 @@ export default function AutobootReadiness() {
                     </div>
                 </section>
 
-                <section className="border-y border-border bg-white">
+                <section id="report" className="scroll-mt-24 border-y border-border bg-white">
                     <div className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
                         <SectionHeading eyebrow="Performance report" title="How to read the center report" body="The report is operational evidence. It answers whether the center is ready to conduct the real exam; it is not a candidate score report." />
                         <div className="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -76,7 +76,7 @@ export default function AutobootReadiness() {
                     </div>
                 </section>
 
-                <section className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
+                <section id="troubleshooting" className="scroll-mt-24 mx-auto max-w-7xl px-6 py-12 lg:px-8">
                     <SectionHeading eyebrow="Troubleshooting" title="When a center should not be cleared" body="Do not approve a center only because the server starts. Investigate the operational evidence when any of these conditions occurs." />
                     <div className="mt-7 grid gap-4 lg:grid-cols-2">
                         {[
@@ -88,14 +88,9 @@ export default function AutobootReadiness() {
                     </div>
                 </section>
 
-                <Footer />
-            </main>
-        </>
+            </>
+        </DocumentationLayout>
     );
-}
-
-function PublicNav() {
-    return <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur"><nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8"><Link href="/" className="flex items-center gap-3"><img src="/images/brand-logo.png" alt="AlignEx" className="h-12 w-auto max-w-[190px] object-contain" /></Link><div className="hidden items-center gap-6 text-sm font-semibold text-slate-600 md:flex"><Link href="/documentation" className="hover:text-primary">Documentation</Link><a href="#setup" className="hover:text-primary">Setup</a><a href="#report" className="hover:text-primary">Report</a></div><div className="flex items-center gap-2"><Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/login">Login</Link></Button><Button asChild><Link href="/register-admin">Register</Link></Button></div></nav></header>;
 }
 
 function Hero() {
@@ -105,4 +100,3 @@ function Hero() {
 function SectionHeading({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) { return <div><div className="text-sm font-bold uppercase tracking-wide text-primary">{eyebrow}</div><h2 className="mt-2 text-2xl font-bold text-primaryDark lg:text-3xl">{title}</h2><p className="mt-3 max-w-4xl text-sm leading-7 text-slate-600">{body}</p></div>; }
 function StepCard({ index, step }: { index: number; step: GuideStep }) { return <div className="rounded-md border border-border bg-slate-50 p-4"><div className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">{index}</span><div><h3 className="font-semibold text-slateDark">{step.title}</h3><p className="mt-1 text-sm leading-6 text-slate-600">{step.body}</p></div></div></div>; }
 function InfoCard({ icon, title, body }: { icon: ReactNode; title: string; body: string }) { return <div className="rounded-md border border-border bg-white p-5 shadow-sm"><div className="w-fit rounded-md bg-green-50 p-2 text-primary">{icon}</div><h3 className="mt-4 font-semibold text-slateDark">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{body}</p></div>; }
-function Footer() { return <footer id="report" className="border-t border-border bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-8 text-sm text-slate-500 lg:flex-row lg:items-center lg:justify-between lg:px-8"><div>AlignEx center readiness operations.</div><div className="flex flex-wrap gap-4 font-semibold"><Link href="/" className="hover:text-primary">Home</Link><Link href="/documentation" className="hover:text-primary">Documentation</Link><Link href="/autoboot-client/download" className="hover:text-primary">Autoboot Client Package</Link><Link href="/login" className="hover:text-primary">Login</Link></div></div></footer>; }
