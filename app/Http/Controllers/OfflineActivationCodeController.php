@@ -55,6 +55,39 @@ class OfflineActivationCodeController extends Controller
                 ->values()
                 ->all()
             : [];
+        if ($license) {
+            $legacyLimits = [
+                'max_server_installations' => ['label' => 'Offline server installations', 'unit' => 'server installations'],
+                'max_candidates' => ['label' => 'Candidates', 'unit' => 'candidates'],
+                'max_exams_per_month' => ['label' => 'Exams per month', 'unit' => 'exams'],
+            ];
+            $legacyLimitGrants = collect($legacyLimits)
+                ->map(function (array $definition, string $key) use ($entitlements, $license): array {
+                    $value = $entitlements->limit($license, $key);
+
+                    return [
+                        'key' => $key,
+                        'label' => $definition['label'],
+                        'value' => $value,
+                        'unit' => $definition['unit'],
+                    ];
+                })
+                ->filter(fn (array $limit): bool => $limit['value'] !== null)
+                ->reject(fn (array $legacy) => collect($limitGrants)->contains(
+                    fn (array $catalogLimit): bool => $catalogLimit['key'] === 'alignex.limit.'.ltrim($legacy['key'], '.')
+                        || (
+                            $legacy['key'] === 'max_server_installations'
+                            && $catalogLimit['key'] === 'alignex.limit.max_server'
+                        )
+                        || (
+                            $legacy['key'] === 'max_candidates'
+                            && $catalogLimit['key'] === 'alignex.limit.max_candidates'
+                        )
+                ))
+                ->values()
+                ->all();
+            $limitGrants = [...$limitGrants, ...$legacyLimitGrants];
+        }
         $canManageActivationCodes = $user->canManageOrganizationLicense()
             && $license?->isActive();
         $codes = $canManageActivationCodes ? OfflineActivationCode::query()

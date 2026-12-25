@@ -29,7 +29,14 @@ class OfflineActivationCodeTest extends TestCase
             'license_uuid' => '33333333-3333-4333-8333-333333333333',
             'subscription_uuid' => '44444444-4444-4444-8444-444444444444',
             'status' => 'active',
-            'entitlements' => ['api_integration' => true],
+            'entitlements' => [
+                'api_integration' => true,
+                'delivery_online' => 'enabled',
+                'delivery_offline' => 'enabled',
+                'max_candidates' => '2500',
+                'max_exams_per_month' => '25',
+                'max_server_installations' => '1',
+            ],
         ]);
         $admin = User::factory()->create([
             'role' => User::ROLE_ORGANIZATION_ADMIN,
@@ -42,7 +49,8 @@ class OfflineActivationCodeTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('OfflineActivationCodes/Index')
                 ->where('canManageLicense', true)
-                ->where('licenseEntitlements.features.0.label', 'API integration')
+                ->has('licenseEntitlements.features', 6)
+                ->has('licenseEntitlements.limits', 3)
                 ->where('licenseEntitlements.status', 'active'));
     }
 

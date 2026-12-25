@@ -221,11 +221,18 @@ class KernelBridgeLicenseService
                 $metadata = (array) $license->provider_metadata;
                 $metadata['account_link_status'] = $linkStatus;
                 $metadata['provider_status'] = $link['license_status'] ?? $metadata['provider_status'] ?? 'active';
+                $linkEntitlements = $link['entitlements']
+                    ?? data_get($link, 'plan.entitlements')
+                    ?? data_get($link, 'plan.features')
+                    ?? data_get($link, 'plan.grants');
+                $normalizedLinkEntitlements = $this->normalizeEntitlements($linkEntitlements);
                 $license->forceFill([
                     'status' => $linkStatus === 'approved' ? ($link['license_status'] ?? 'active') : ($linkStatus ?? 'pending'),
                     'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
                     'grace_expires_at' => $link['grace_expires_at'] ?? $license->grace_expires_at,
-                    'entitlements' => $this->normalizeEntitlements($link['entitlements'] ?? $license->entitlements),
+                    'entitlements' => $normalizedLinkEntitlements === []
+                        ? $license->entitlements
+                        : $normalizedLinkEntitlements,
                     'provider_metadata' => $metadata,
                     'last_verified_at' => now(),
                 ])->save();
@@ -312,7 +319,15 @@ class KernelBridgeLicenseService
                 : $link['status'],
             'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
             'grace_expires_at' => $link['grace_expires_at'] ?? $license->grace_expires_at,
-            'entitlements' => $this->normalizeEntitlements($link['entitlements'] ?? $license->entitlements),
+            'entitlements' => (function () use ($link, $license): array {
+                $linkEntitlements = $link['entitlements']
+                    ?? data_get($link, 'plan.entitlements')
+                    ?? data_get($link, 'plan.features')
+                    ?? data_get($link, 'plan.grants');
+                $normalized = $this->normalizeEntitlements($linkEntitlements);
+
+                return $normalized === [] ? (array) $license->entitlements : $normalized;
+            })(),
             'provider_metadata' => $metadata,
             'last_verified_at' => now(),
         ])->save();
@@ -446,16 +461,21 @@ class KernelBridgeLicenseService
 
         if (array_is_list($entitlements)) {
             return collect($entitlements)
-                ->filter(fn (mixed $item): bool => is_array($item) && filled($item['key'] ?? null))
-                ->mapWithKeys(fn (array $item): array => [
-                    $item['key'] => ($item['enabled'] ?? true) === false
+                ->filter(fn (mixed $item): bool => is_array($item) && filled($item['key'] ?? $item['feature_key'] ?? null))
+                ->mapWithKeys(function (array $item): array {
+                    $key = (string) ($item['key'] ?? $item['feature_key']);
+                    $enabled = ($item['enabled'] ?? $item['grant_enabled'] ?? true) === true
+                        || ($item['enabled'] ?? $item['grant_enabled'] ?? true) === 'enabled';
+                    $limit = $item['limit'] ?? $item['limit_value'] ?? null;
+
+                    return [$key => $enabled === false
                         ? false
-                        : (in_array($item['limit'] ?? null, [null, 'enabled'], true) ? ($item['enabled'] ?? true) : $item['limit']),
-                ])
+                        : (in_array($limit, [null, 'enabled'], true) ? $enabled : $limit)];
+                })
                 ->all();
         }
 
-        return collect($entitlements)
+        $direct = collect($entitlements)
             ->map(function (mixed $grant): mixed {
                 if (! is_array($grant)) {
                     return $grant;
@@ -470,6 +490,15 @@ class KernelBridgeLicenseService
                 return $grant['enabled'] ?? $grant;
             })
             ->all();
+
+        foreach (['entitlements', 'features', 'grants'] as $container) {
+            if (isset($entitlements[$container]) && is_array($entitlements[$container])) {
+                $nested = $this->normalizeEntitlements($entitlements[$container]);
+                $direct = [...$direct, ...$nested];
+            }
+        }
+
+        return $direct;
     }
 
     private function productCode(): string

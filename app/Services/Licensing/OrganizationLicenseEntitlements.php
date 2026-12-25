@@ -88,6 +88,16 @@ class OrganizationLicenseEntitlements
                     return $limit === 'unlimited' || (is_numeric($limit) && (float) $limit > 0);
                 }
 
+                if (is_string($value)) {
+                    $normalized = strtolower(trim($value));
+                    if (in_array($normalized, ['enabled', 'on', 'yes', 'true'], true)) {
+                        return true;
+                    }
+                    if (in_array($normalized, ['disabled', 'off', 'no', 'false'], true)) {
+                        return false;
+                    }
+                }
+
                 return filter_var($value, FILTER_VALIDATE_BOOLEAN);
             })
             ->all();
