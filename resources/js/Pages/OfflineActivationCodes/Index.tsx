@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { AlertBanner, DataTable, PageHeader, PortalAppShell, StatusBadge } from '@/Components/Platform';
 import { Button } from '@/Components/ui/button';
@@ -29,9 +29,17 @@ type Props = {
     canManageActivationCodes: boolean;
     canManageLicense: boolean;
     generationLockedUntil: string | null;
+    licenseEntitlements: {
+        planName: string | null;
+        status: string | null;
+        expiresAt: string | null;
+        lastVerifiedAt: string | null;
+        features: Array<{ key: string; label: string }>;
+        limits: Array<{ key: string; label: string; value: number | string | null; unit: string }>;
+    };
 };
 
-export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil }: Props) {
+export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil, licenseEntitlements }: Props) {
     const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [refreshingEntitlements, setRefreshingEntitlements] = useState(false);
@@ -92,6 +100,72 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                                 : <RefreshCw className="h-4 w-4" />}
                             {refreshingEntitlements ? 'Refreshing entitlements...' : 'Refresh License Entitlements'}
                         </Button>
+                    </div>
+                )}
+
+                {canManageLicense && (
+                    <div className="rounded-md border border-border bg-white p-5 shadow-sm">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <h2 className="font-semibold text-slateDark">Available license entitlements</h2>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    Features and limits currently projected from KernelBridge.
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {licenseEntitlements.planName && (
+                                    <StatusBadge label={`Plan: ${licenseEntitlements.planName}`} tone="info" />
+                                )}
+                                {licenseEntitlements.status && (
+                                    <StatusBadge
+                                        label={licenseEntitlements.status}
+                                        tone={licenseEntitlements.status === 'active' ? 'success' : 'neutral'}
+                                    />
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="mt-4 grid gap-5 lg:grid-cols-2">
+                            <div>
+                                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Enabled features</h3>
+                                {licenseEntitlements.features.length > 0 ? (
+                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                        {licenseEntitlements.features.map((feature) => (
+                                            <div key={feature.key} className="flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm font-semibold text-primaryDark">
+                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                                                {feature.label}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="mt-3 text-sm text-slate-500">No enabled plan features were found.</p>
+                                )}
+                            </div>
+
+                            <div>
+                                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Usage limits</h3>
+                                {licenseEntitlements.limits.length > 0 ? (
+                                    <div className="mt-3 divide-y divide-border rounded-md border border-border">
+                                        {licenseEntitlements.limits.map((limit) => (
+                                            <div key={limit.key} className="flex items-start justify-between gap-4 px-3 py-2">
+                                                <span className="text-xs leading-5 text-slate-600">{limit.label}</span>
+                                                <span className="shrink-0 text-sm font-bold text-primaryDark">
+                                                    {limit.value === 'unlimited' ? 'Unlimited' : String(limit.value)}
+                                                    {limit.value !== 'unlimited' && limit.unit ? ` ${limit.unit.replaceAll('_', ' ')}` : ''}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="mt-3 text-sm text-slate-500">No usage limits were found.</p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                            {licenseEntitlements.expiresAt && <span>License expiry: {formatDate(licenseEntitlements.expiresAt)}</span>}
+                            {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
+                        </div>
                     </div>
                 )}
 

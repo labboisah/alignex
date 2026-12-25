@@ -7,6 +7,7 @@ use App\Models\OfflineServerActivation;
 use App\Services\PlanFeatureService;
 use App\Services\Licensing\OrganizationLicenseEntitlements;
 use App\Support\AccessControl;
+use App\Support\PlanFeatures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -24,7 +25,36 @@ class OfflineActivationCodeController extends Controller
         $yearlyCode = $this->yearlyCodeForUser($user->id);
         $planFeatures = app(PlanFeatureService::class);
         $owner = $planFeatures->licenseOwnerForUser($user);
-        $license = app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
+        $entitlements = app(OrganizationLicenseEntitlements::class);
+        $license = $entitlements->licenseFor($owner);
+        $featureGrants = $license
+            ? collect($entitlements->features($license))
+                ->filter(fn (bool $enabled): bool => $enabled)
+                ->map(fn (bool $enabled, string $key): array => [
+                    'key' => $key,
+                    'label' => PlanFeatures::labels()[$key] ?? str($key)->headline()->toString(),
+                ])
+                ->values()
+                ->all()
+            : [];
+        $limitDefinitions = (array) config('entitlement_framework.limit_capabilities', []);
+        $limitGrants = $license
+            ? collect($limitDefinitions)
+                ->map(function (array $definition, string $key) use ($entitlements, $license): array {
+                    $limitKey = str_replace('alignex.limit.', '', $key);
+                    $value = $entitlements->limit($license, $limitKey);
+
+                    return [
+                        'key' => $key,
+                        'label' => (string) ($definition['description'] ?? str($limitKey)->headline()->toString()),
+                        'value' => $value,
+                        'unit' => (string) ($definition['unit'] ?? ''),
+                    ];
+                })
+                ->filter(fn (array $limit): bool => $limit['value'] !== null)
+                ->values()
+                ->all()
+            : [];
         $canManageActivationCodes = $user->canManageOrganizationLicense()
             && $license?->isActive();
         $codes = $canManageActivationCodes ? OfflineActivationCode::query()
@@ -42,6 +72,14 @@ class OfflineActivationCodeController extends Controller
             'canManageActivationCodes' => $canManageActivationCodes,
             'canManageLicense' => $user->canManageOrganizationLicense() && $owner !== null,
             'generationLockedUntil' => $yearlyCode?->created_at?->copy()->addYear()->toISOString(),
+            'licenseEntitlements' => [
+                'planName' => data_get($license?->provider_metadata, 'plan_name'),
+                'status' => $license?->status,
+                'expiresAt' => $license?->expires_at?->toISOString(),
+                'lastVerifiedAt' => $license?->last_verified_at?->toISOString(),
+                'features' => $featureGrants,
+                'limits' => $limitGrants,
+            ],
         ]);
     }
 

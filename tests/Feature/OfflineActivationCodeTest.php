@@ -41,7 +41,9 @@ class OfflineActivationCodeTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('OfflineActivationCodes/Index')
-                ->where('canManageLicense', true));
+                ->where('canManageLicense', true)
+                ->where('licenseEntitlements.features.0.label', 'API integration')
+                ->where('licenseEntitlements.status', 'active'));
     }
 
     public function test_activation_code_detects_same_device_and_blocks_other_devices_until_reset(): void
