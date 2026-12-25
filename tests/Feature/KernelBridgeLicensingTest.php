@@ -1107,6 +1107,47 @@ class KernelBridgeLicensingTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_account_link_status_extracts_nested_plan_entitlements(): void
+    {
+        $organization = Organization::factory()->create();
+        $license = $this->license($organization, []);
+        $license->forceFill([
+            'provider_metadata' => [
+                ...(array) $license->provider_metadata,
+                'account_link_uuid' => '33333333-3333-4333-8333-333333333333',
+                'account_link_status' => 'approved',
+            ],
+        ])->save();
+
+        Http::fake([
+            '*platform/account-links/*' => Http::response([
+                'data' => [
+                    'uuid' => '33333333-3333-4333-8333-333333333333',
+                    'license_uuid' => self::LICENSE,
+                    'business_uuid' => $license->business_uuid,
+                    'status' => 'approved',
+                    'license_status' => 'active',
+                    'plan' => [
+                        'uuid' => 'feeactive-plan',
+                        'name' => 'Feeactive',
+                        'features' => [
+                            ['key' => 'alignex.feature.integrations.api-integration', 'enabled' => true, 'limit' => null],
+                            ['feature_key' => 'delivery_offline', 'enabled' => 'enabled', 'limit_value' => 'enabled'],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        app(\App\Services\Licensing\KernelBridgeLicenseService::class)
+            ->refreshAccountLinkStatus($organization, '33333333-3333-4333-8333-333333333333');
+
+        $updated = $license->refresh();
+        $this->assertSame('Feeactive', data_get($updated->provider_metadata, 'plan_name'));
+        $this->assertTrue($updated->entitlements['alignex.feature.integrations.api-integration']);
+        $this->assertTrue($updated->entitlements['delivery_offline']);
+    }
+
     public function test_refresh_owner_uses_configured_api_and_fetches_namespaced_api_integration_grant(): void
     {
         config([

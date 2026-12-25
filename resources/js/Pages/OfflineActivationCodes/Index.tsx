@@ -36,6 +36,7 @@ type Props = {
         lastVerifiedAt: string | null;
         features: Array<{ key: string; label: string }>;
         limits: Array<{ key: string; label: string; value: number | string | null; unit: string }>;
+        raw: Record<string, unknown>;
     };
 };
 
@@ -166,6 +167,26 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                             {licenseEntitlements.expiresAt && <span>License expiry: {formatDate(licenseEntitlements.expiresAt)}</span>}
                             {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
                         </div>
+
+                        {Object.keys(licenseEntitlements.raw).length > 0 && (
+                            <details className="mt-4 rounded-md border border-border">
+                                <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                                    Raw projected grants
+                                </summary>
+                                <div className="divide-y divide-border border-t border-border">
+                                    {Object.entries(licenseEntitlements.raw).map(([key, value]) => (
+                                        <div key={key} className="grid gap-2 px-3 py-2 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                                            <code className="break-all font-semibold text-slateDark">{key}</code>
+                                            <span className="break-all text-slate-600">
+                                                {typeof value === 'object'
+                                                    ? JSON.stringify(value)
+                                                    : String(value)}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </details>
+                        )}
                     </div>
                 )}
 

@@ -192,6 +192,7 @@ class OfflineActivationCodeController extends Controller
                 'lastVerifiedAt' => $license?->last_verified_at?->toISOString(),
                 'features' => $featureGrants,
                 'limits' => $limitGrants,
+                'raw' => $license ? (array) $license->entitlements : [],
             ],
         ]);
     }

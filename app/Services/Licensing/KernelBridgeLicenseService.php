@@ -221,11 +221,9 @@ class KernelBridgeLicenseService
                 $metadata = (array) $license->provider_metadata;
                 $metadata['account_link_status'] = $linkStatus;
                 $metadata['provider_status'] = $link['license_status'] ?? $metadata['provider_status'] ?? 'active';
-                $linkEntitlements = $link['entitlements']
-                    ?? data_get($link, 'plan.entitlements')
-                    ?? data_get($link, 'plan.features')
-                    ?? data_get($link, 'plan.grants');
-                $normalizedLinkEntitlements = $this->normalizeEntitlements($linkEntitlements);
+                        $normalizedLinkEntitlements = $this->normalizeEntitlements(
+                            $this->extractEntitlementPayload($link),
+                        );
                 $license->forceFill([
                     'status' => $linkStatus === 'approved' ? ($link['license_status'] ?? 'active') : ($linkStatus ?? 'pending'),
                     'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
@@ -280,7 +278,9 @@ class KernelBridgeLicenseService
             'expires_at' => $subscription['ends_at'] ?? null,
             'grace_expires_at' => $subscription['grace_ends_at'] ?? null,
             'provider_metadata' => $metadata,
-            'entitlements' => $this->normalizeEntitlements($entitlements['entitlements'] ?? []),
+            'entitlements' => $this->normalizeEntitlements(
+                $this->extractEntitlementPayload($entitlements),
+            ),
             'last_verified_at' => now(),
         ])->save();
 
@@ -312,6 +312,12 @@ class KernelBridgeLicenseService
         $metadata = (array) $license->provider_metadata;
         $metadata['account_link_status'] = $link['status'];
         $metadata['provider_status'] = $link['license_status'] ?? $metadata['provider_status'] ?? $license->status;
+        $metadata['plan_uuid'] = data_get($link, 'plan.uuid', $metadata['plan_uuid'] ?? null);
+        $metadata['plan_name'] = data_get($link, 'plan.name', $metadata['plan_name'] ?? null);
+
+        $normalizedLinkEntitlements = $this->normalizeEntitlements(
+            $this->extractEntitlementPayload($link),
+        );
 
         $license->forceFill([
             'status' => $link['status'] === 'approved'
@@ -319,15 +325,9 @@ class KernelBridgeLicenseService
                 : $link['status'],
             'expires_at' => $link['ends_at'] ?? $link['expires_at'] ?? $license->expires_at,
             'grace_expires_at' => $link['grace_expires_at'] ?? $license->grace_expires_at,
-            'entitlements' => (function () use ($link, $license): array {
-                $linkEntitlements = $link['entitlements']
-                    ?? data_get($link, 'plan.entitlements')
-                    ?? data_get($link, 'plan.features')
-                    ?? data_get($link, 'plan.grants');
-                $normalized = $this->normalizeEntitlements($linkEntitlements);
-
-                return $normalized === [] ? (array) $license->entitlements : $normalized;
-            })(),
+            'entitlements' => $normalizedLinkEntitlements === []
+                ? (array) $license->entitlements
+                : $normalizedLinkEntitlements,
             'provider_metadata' => $metadata,
             'last_verified_at' => now(),
         ])->save();
@@ -448,6 +448,31 @@ class KernelBridgeLicenseService
     public function deviceUuid(string $deviceId): string
     {
         return Uuid::uuid5(Uuid::NAMESPACE_URL, 'alignex-device:'.$deviceId)->toString();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extractEntitlementPayload(array $payload): mixed
+    {
+        foreach ([
+            'entitlements',
+            'plan.entitlements',
+            'plan.features',
+            'plan.grants',
+            'features',
+            'grants',
+        ] as $path) {
+            $value = str_contains($path, '.')
+                ? data_get($payload, $path)
+                : ($payload[$path] ?? null);
+
+            if (is_array($value) && $value !== []) {
+                return $value;
+            }
+        }
+
+        return [];
     }
 
     /**
