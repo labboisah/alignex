@@ -96,6 +96,9 @@ Route::middleware(['auth', 'portal.user', 'organization.license'])->group(functi
     Route::post('/organization/license/refresh', [\App\Http\Controllers\OrganizationLicenseController::class, 'refresh'])
         ->middleware(['license.manager', 'throttle:10,1'])
         ->name('organization.license.refresh');
+    Route::post('/organization/license/relink', [\App\Http\Controllers\OrganizationLicenseController::class, 'relink'])
+        ->middleware(['license.manager', 'throttle:10,1'])
+        ->name('organization.license.relink');
     Route::get('/admin/manage-activation', [OfflineActivationCodeController::class, 'resetIndex'])
         ->middleware('role:super_admin')
         ->name('offline-activation-codes.reset-index');

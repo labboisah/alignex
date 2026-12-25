@@ -336,6 +336,34 @@ class KernelBridgeLicensingTest extends TestCase
         $this->assertSame('activated', $otherCode->activations()->firstOrFail()->status);
     }
 
+    public function test_stale_license_link_can_be_reset_for_relinking(): void
+    {
+        $organization = Organization::factory()->create();
+        $license = $this->license($organization, ['delivery_online' => 'enabled']);
+        $license->forceFill(['business_uuid' => $organization->uuid])->save();
+        $user = $this->orgAdmin($organization);
+        $code = $this->offlineCode($organization, $user, 'STALE-OWNER-CODE');
+        OfflineServerActivation::query()->create([
+            'offline_activation_code_id' => $code->id,
+            'organization_id' => $organization->id,
+            'device_id' => 'stale-device',
+            'admin_email' => $user->email,
+            'center_name' => 'Center',
+            'license_key' => 'stale-key',
+            'status' => 'activated',
+            'activated_at' => now(),
+            'expires_at' => now()->addYear(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('organization.license.relink'))
+            ->assertRedirect(route('license-activation.index'));
+
+        $this->assertDatabaseMissing('organization_license_associations', ['id' => $license->id]);
+        $this->assertSame('revoked', $code->fresh()->status);
+        $this->assertSame('revoked', $code->activations()->firstOrFail()->status);
+    }
+
     public function test_kernelbridge_blade_unlink_rejects_mismatched_response_without_deleting_local_license(): void
     {
         $organization = Organization::factory()->create();

@@ -45,6 +45,14 @@ class OrganizationLicenseController extends Controller
         }
     }
 
+    public function relink(Request $request, KernelBridgeLicenseService $licenses): RedirectResponse
+    {
+        $licenses->resetStaleAccountLinkForOwner($this->ownerFor($request));
+
+        return redirect()->route('license-activation.index')
+            ->with('success', 'The stale local KernelBridge link was reset. Enter a fresh VPS activation code to relink the account.');
+    }
+
     private function ownerFor(Request $request): Model
     {
         $user = $request->user();

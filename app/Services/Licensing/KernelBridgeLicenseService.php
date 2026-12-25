@@ -91,6 +91,29 @@ class KernelBridgeLicenseService
         return $this->persistAccountLink($owner, $payload, $apiBaseUrl, $license);
     }
 
+    public function resetStaleAccountLinkForOwner(Model $owner): void
+    {
+        $license = app(OrganizationLicenseEntitlements::class)->licenseFor($owner);
+        abort_unless($license, 404, 'No linked KernelBridge license is available to reset.');
+
+        DB::transaction(function () use ($owner, $license): void {
+            $codes = OfflineActivationCode::query()
+                ->where('license_owner_type', $owner->getMorphClass())
+                ->where('license_owner_id', $owner->getKey())
+                ->get();
+            $activationIds = $codes->pluck('id');
+
+            OfflineServerActivation::query()
+                ->whereIn('offline_activation_code_id', $activationIds)
+                ->update(['status' => 'revoked', 'updated_at' => now()]);
+            OfflineActivationCode::query()
+                ->whereKey($activationIds)
+                ->update(['status' => OfflineActivationCode::STATUS_REVOKED, 'updated_at' => now()]);
+
+            $license->delete();
+        });
+    }
+
     public function unlinkAccountForOwner(Model $owner): void
     {
         $license = app(OrganizationLicenseEntitlements::class)->licenseFor($owner);

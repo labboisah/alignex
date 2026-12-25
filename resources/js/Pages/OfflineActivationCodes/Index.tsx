@@ -101,6 +101,18 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                                 : <RefreshCw className="h-4 w-4" />}
                             {refreshingEntitlements ? 'Refreshing entitlements...' : 'Refresh License Entitlements'}
                         </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                if (window.confirm('Reset the stale local KernelBridge license link and return to activation? Existing offline device activations will be revoked.')) {
+                                    router.post('/organization/license/relink', {}, { preserveScroll: false });
+                                }
+                            }}
+                        >
+                            <ShieldCheck className="h-4 w-4" />
+                            Reset link and relink
+                        </Button>
                     </div>
                 )}
 
