@@ -1,6 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Copy, KeyRound, Plus, RotateCw, ShieldOff, Trash2, Zap } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { AlertBanner } from '@/Components/Platform/AlertBanner';
 import { PageHeader } from '@/Components/Platform/PageHeader';
 import { PortalAppShell, StatusBadge } from '@/Components/Platform';
@@ -84,6 +84,7 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
             prev_page_url: null,
             next_page_url: null,
         };
+    const [registrationOpen, setRegistrationOpen] = useState(safeIntegrations.length === 0);
     const { client_integration_credentials: credentials } = usePage<Props>().props;
     const form = useForm({ name: '', platform: '', result_webhook_url: '' });
     const [copiedConfig, setCopiedConfig] = useState<string | null>(null);
@@ -92,11 +93,20 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
         ? `ALIGNEX_BASE_URL=${credentials.base_url}\nALIGNEX_CLIENT_TOKEN=${credentials.token}\nALIGNEX_WEBHOOK_SECRET=${credentials.webhook_secret}`
         : '';
 
+    useEffect(() => {
+        if (safeIntegrations.length === 0) {
+            setRegistrationOpen(true);
+        }
+    }, [safeIntegrations.length]);
+
     function createIntegration(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         form.post(basePath, {
             preserveScroll: true,
-            onSuccess: () => form.reset(),
+            onSuccess: () => {
+                form.reset();
+                setRegistrationOpen(false);
+            },
         });
     }
 
@@ -180,6 +190,22 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
                 )}
 
                 {canManage && hasApiIntegrationEntitlement && (
+                    <div className="mb-4 flex justify-end">
+                        <Button
+                            type="button"
+                            onClick={() => setRegistrationOpen((open) => !open)}
+                        >
+                            <Plus className="h-4 w-4" />
+                            {registrationOpen
+                                ? 'Close registration form'
+                                : safeIntegrations.length === 0
+                                    ? 'Register new client app'
+                                    : 'Register another client app'}
+                        </Button>
+                    </div>
+                )}
+
+                {canManage && hasApiIntegrationEntitlement && registrationOpen && (
                     <form onSubmit={createIntegration} className="mb-6 rounded-md border border-border bg-white p-5 shadow-sm">
                         <h2 className="flex items-center gap-2 text-base font-semibold text-slateDark">
                             <Plus className="h-4 w-4 text-primary" />
