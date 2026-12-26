@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
 use KernelBridge\LicensingClient\Services\DeploymentProfile as LicensingDeploymentProfile;
+use KernelBridge\LicensingClient\Models\DeploymentProfile as DeploymentProfileRecord;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -190,7 +191,14 @@ class OfflineActivationCodeController extends Controller
             try {
                 $profile->assertReady();
             } catch (\Throwable) {
-                $profileReady = false;
+                $profileReady = DeploymentProfileRecord::query()
+                    ->where('product_code', $profile->productCode())
+                    ->latest()
+                    ->get()
+                    ->contains(fn (DeploymentProfileRecord $record): bool => hash_equals(
+                        $record->fingerprint,
+                        $profile->fingerprint(),
+                    ));
             }
             $state = $cache->state();
             $claims = $cache->signatureIsValid($state)
