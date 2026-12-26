@@ -41,9 +41,10 @@ class OrganizationLicenseActivationPage extends Component
             $trustedPublicKeys = (array) config('kernelbridge-licensing.entitlement_public_keys', []);
             $unifiedEnabled = (bool) config('kernelbridge-licensing.unified_activation_enabled', false);
             if (! app()->environment('testing') && $unifiedEnabled && $trustedPublicKeys !== []) {
-                $activation->activateWithCode($activationCode, $owner->name);
-                session()->flash('status', 'KernelBridge signed entitlement snapshot activated.');
-                $this->redirectRoute('dashboard', navigate: true);
+                $this->addError(
+                    'activationCode',
+                    'This screen accepts only a platform account-link activation code. It cannot activate this server installation directly. Relink the account first, then enter the server installation activation code on the unified installation activation screen.',
+                );
                 return;
             }
 
