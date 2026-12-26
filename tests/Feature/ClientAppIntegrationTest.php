@@ -114,6 +114,31 @@ class ClientAppIntegrationTest extends TestCase
         $this->assertDatabaseCount('client_app_integrations', 0);
     }
 
+    public function test_website_integration_page_shows_one_time_environment_credentials(): void
+    {
+        $organization = $this->createLicensedOrganization();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+
+        $response = $this->actingAs($admin)->post('/website-integrations', [
+            'name' => 'Website Environment Test',
+            'platform' => 'php',
+            'result_webhook_url' => 'https://client.example.test/webhooks/alignex',
+        ]);
+        $response->assertRedirect()->assertSessionHas('client_integration_credentials');
+        $credentials = $response->getSession()->get('client_integration_credentials');
+
+        $this->get('/website-integrations')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.client_integration_credentials.name', 'Website Environment Test')
+                ->where('flash.client_integration_credentials.client_id', $credentials['client_id'])
+                ->where('flash.client_integration_credentials.token', $credentials['token'])
+                ->where('flash.client_integration_credentials.webhook_secret', $credentials['webhook_secret']));
+    }
+
     public function test_api_integration_requests_stop_when_the_owner_loses_the_entitlement(): void
     {
         $organization = $this->createLicensedOrganization();

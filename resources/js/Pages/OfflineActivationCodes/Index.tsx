@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { AlertBanner, DataTable, PageHeader, PortalAppShell, StatusBadge } from '@/Components/Platform';
 import { Button } from '@/Components/ui/button';
@@ -129,108 +129,6 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                     </div>
                 )}
 
-                {canManageLicense && (
-                    <div className="rounded-md border border-border bg-white p-5 shadow-sm">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                            <div>
-                                <h2 className="font-semibold text-slateDark">Available license entitlements</h2>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Features and limits currently projected from KernelBridge.
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                {licenseEntitlements.planName && (
-                                    <StatusBadge label={`Plan: ${licenseEntitlements.planName}`} tone="info" />
-                                )}
-                                {licenseEntitlements.status && (
-                                    <StatusBadge
-                                        label={licenseEntitlements.status}
-                                        tone={licenseEntitlements.status === 'active' ? 'success' : 'neutral'}
-                                    />
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="mt-4 grid gap-5 lg:grid-cols-2">
-                            <div>
-                                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Enabled features</h3>
-                                {licenseEntitlements.features.length > 0 ? (
-                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                                        {licenseEntitlements.features.map((feature) => (
-                                            <div key={feature.key} className="flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm font-semibold text-primaryDark">
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                                                {feature.label}
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <p className="mt-3 text-sm text-slate-500">No enabled plan features were found.</p>
-                                )}
-                            </div>
-
-                            <div>
-                                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Usage limits</h3>
-                                {licenseEntitlements.limits.length > 0 ? (
-                                    <div className="mt-3 divide-y divide-border rounded-md border border-border">
-                                        {licenseEntitlements.limits.map((limit) => (
-                                            <div key={limit.key} className="flex items-start justify-between gap-4 px-3 py-2">
-                                                <span className="text-xs leading-5 text-slate-600">{limit.label}</span>
-                                                <span className="shrink-0 text-sm font-bold text-primaryDark">
-                                                    {limit.value === 'unlimited' ? 'Unlimited' : String(limit.value)}
-                                                    {limit.value !== 'unlimited' && limit.unit ? ` ${limit.unit.replaceAll('_', ' ')}` : ''}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <p className="mt-3 text-sm text-slate-500">No usage limits were found.</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
-                            {licenseEntitlements.expiresAt && <span>License expiry: {formatDate(licenseEntitlements.expiresAt)}</span>}
-                            {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
-                            {licenseEntitlements.entitlementRevision !== null && <span>Entitlement revision: {licenseEntitlements.entitlementRevision}</span>}
-                        </div>
-
-                        {licenseEntitlements.entitlementFramework && (
-                            <details className="mt-4 rounded-md border border-border">
-                                <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                    Entitlement framework
-                                </summary>
-                                <pre className="overflow-x-auto border-t border-border bg-slate-50 p-3 text-xs text-slate-700">
-                                    {JSON.stringify(licenseEntitlements.entitlementFramework, null, 2)}
-                                </pre>
-                            </details>
-                        )}
-
-                        {Object.keys(licenseEntitlements.raw).length > 0 ? (
-                            <div className="mt-4 rounded-md border border-border">
-                                <div className="border-b border-border px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                    Raw projected grants
-                                </div>
-                                <div className="divide-y divide-border">
-                                    {Object.entries(licenseEntitlements.raw).map(([key, value]) => (
-                                        <div key={key} className="grid gap-2 px-3 py-2 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                                            <code className="break-all font-semibold text-slateDark">{key}</code>
-                                            <span className="break-all text-slate-600">
-                                                {typeof value === 'object'
-                                                    ? JSON.stringify(value)
-                                                    : String(value)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
-                                No raw plan grants are stored for this subscription. Confirm the plan is mapped to AlignEx&apos;s published entitlement catalog and that the configured credential can access its account-link and entitlement data. A refresh error appears above; HTTP 401 means the token was rejected, while HTTP 403 usually indicates missing product access or scope.
-                            </div>
-                        )}
-                    </div>
-                )}
-
                 {Object.keys(errors).length > 0 && (
                     <AlertBanner tone="danger" title="Unable to generate activation code" message={String(errors.activation_code ?? 'Please try again or contact a platform administrator.')} />
                 )}
@@ -300,8 +198,127 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                         { key: 'created_at', header: 'Generated At', render: (code) => formatDate(code.created_at) },
                     ]}
                 />}
+
+                {canManageLicense && (
+                    <LicenseEntitlementsPanel licenseEntitlements={licenseEntitlements} />
+                )}
             </section>
         </PortalAppShell>
+    );
+}
+
+function LicenseEntitlementsPanel({ licenseEntitlements }: { licenseEntitlements: Props['licenseEntitlements'] }) {
+    const rawKeys = Object.keys(licenseEntitlements.raw);
+    const frameworkGrants = licenseEntitlements.entitlementFramework?.grants;
+    const hasFrameworkGrants = typeof frameworkGrants === 'object'
+        && frameworkGrants !== null
+        && Object.keys(frameworkGrants).length > 0;
+
+    return (
+        <details className="group rounded-md border border-border bg-white shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 [&::-webkit-details-marker]:hidden">
+                <div>
+                    <h2 className="font-semibold text-slateDark">Available license entitlements</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                        Features and limits currently projected from KernelBridge.
+                    </p>
+                </div>
+                <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap justify-end gap-2">
+                        {licenseEntitlements.planName && (
+                            <StatusBadge label={`Plan: ${licenseEntitlements.planName}`} tone="info" />
+                        )}
+                        {licenseEntitlements.status && (
+                            <StatusBadge
+                                label={licenseEntitlements.status}
+                                tone={licenseEntitlements.status === 'active' ? 'success' : 'neutral'}
+                            />
+                        )}
+                    </div>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+                </div>
+            </summary>
+
+            <div className="border-t border-border p-5">
+                <div className="grid gap-5 lg:grid-cols-2">
+                    <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Enabled features</h3>
+                        {licenseEntitlements.features.length > 0 ? (
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                {licenseEntitlements.features.map((feature) => (
+                                    <div key={feature.key} className="flex items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm font-semibold text-primaryDark">
+                                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                                        {feature.label}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-sm text-slate-500">No enabled plan features were found.</p>
+                        )}
+                    </div>
+
+                    <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Usage limits</h3>
+                        {licenseEntitlements.limits.length > 0 ? (
+                            <div className="mt-3 divide-y divide-border rounded-md border border-border">
+                                {licenseEntitlements.limits.map((limit) => (
+                                    <div key={limit.key} className="flex items-start justify-between gap-4 px-3 py-2">
+                                        <span className="text-xs leading-5 text-slate-600">{limit.label}</span>
+                                        <span className="shrink-0 text-sm font-bold text-primaryDark">
+                                            {limit.value === 'unlimited' ? 'Unlimited' : String(limit.value)}
+                                            {limit.value !== 'unlimited' && limit.unit ? ` ${limit.unit.replaceAll('_', ' ')}` : ''}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-sm text-slate-500">No usage limits were found.</p>
+                        )}
+                    </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                    {licenseEntitlements.expiresAt && <span>License expiry: {formatDate(licenseEntitlements.expiresAt)}</span>}
+                    {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
+                    {licenseEntitlements.entitlementRevision !== null && <span>Entitlement revision: {licenseEntitlements.entitlementRevision}</span>}
+                </div>
+
+                {licenseEntitlements.entitlementFramework && (
+                    <details className="mt-4 rounded-md border border-border">
+                        <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                            Entitlement framework
+                        </summary>
+                        <pre className="overflow-x-auto border-t border-border bg-slate-50 p-3 text-xs text-slate-700">
+                            {JSON.stringify(licenseEntitlements.entitlementFramework, null, 2)}
+                        </pre>
+                    </details>
+                )}
+
+                {rawKeys.length > 0 ? (
+                    <div className="mt-4 rounded-md border border-border">
+                        <div className="border-b border-border px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                            Raw projected grants
+                        </div>
+                        <div className="divide-y divide-border">
+                            {Object.entries(licenseEntitlements.raw).map(([key, value]) => (
+                                <div key={key} className="grid gap-2 px-3 py-2 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                                    <code className="break-all font-semibold text-slateDark">{key}</code>
+                                    <span className="break-all text-slate-600">
+                                        {typeof value === 'object'
+                                            ? JSON.stringify(value)
+                                            : String(value)}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                ) : !hasFrameworkGrants && (
+                    <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+                        No grants are stored for this subscription. Verify that the plan has grants in KernelBridge&apos;s published AlignEx entitlement catalog. Resolve any refresh error before retrying.
+                    </div>
+                )}
+            </div>
+        </details>
     );
 }
 

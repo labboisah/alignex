@@ -65,7 +65,12 @@ type Props = {
     deliveries?: DeliveryPage | null;
     canManage: boolean;
     hasApiIntegrationEntitlement: boolean;
-    client_integration_credentials?: Credentials | null;
+};
+
+type SharedProps = {
+    flash?: {
+        client_integration_credentials?: Credentials | null;
+    };
 };
 
 export default function OrganizationIntegrations({ organization, owner, actionBasePath, integrations, deliveries, canManage, hasApiIntegrationEntitlement }: Props) {
@@ -85,7 +90,7 @@ export default function OrganizationIntegrations({ organization, owner, actionBa
             next_page_url: null,
         };
     const [registrationOpen, setRegistrationOpen] = useState(safeIntegrations.length === 0);
-    const { client_integration_credentials: credentials } = usePage<Props>().props;
+    const credentials = usePage<SharedProps>().props.flash?.client_integration_credentials ?? null;
     const form = useForm({ name: '', platform: '', result_webhook_url: '' });
     const [copiedConfig, setCopiedConfig] = useState<string | null>(null);
     const [copyError, setCopyError] = useState(false);
