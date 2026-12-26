@@ -1163,6 +1163,19 @@ class KernelBridgeLicensingTest extends TestCase
                             ['feature_key' => 'delivery_offline', 'enabled' => 'enabled', 'limit_value' => 'enabled'],
                         ],
                     ],
+                    'entitlement_revision' => 7,
+                    'entitlement_framework' => [
+                        'schema_version' => 1,
+                        'source' => 'product_platform',
+                        'catalog_revision' => 2,
+                        'source_revision' => 7,
+                        'grants' => [
+                            'alignex.feature.integrations.api-integration' => [
+                                'type' => 'capability',
+                                'enabled' => true,
+                            ],
+                        ],
+                    ],
                 ],
             ]),
         ]);
@@ -1174,6 +1187,26 @@ class KernelBridgeLicensingTest extends TestCase
         $this->assertSame('Feeactive', data_get($updated->provider_metadata, 'plan_name'));
         $this->assertTrue($updated->entitlements['alignex.feature.integrations.api-integration']);
         $this->assertTrue($updated->entitlements['delivery_offline']);
+        $this->assertSame(7, $updated->entitlement_revision);
+        $this->assertSame('product_platform', $updated->entitlement_framework['source']);
+    }
+
+    public function test_refresh_reports_rejected_kernelbridge_api_credentials(): void
+    {
+        $organization = Organization::factory()->create();
+        $user = $this->orgAdmin($organization);
+        $this->license($organization, []);
+        Http::fake(['*' => Http::response(['message' => 'Unauthenticated.'], 401)]);
+        $message = 'KernelBridge rejected the configured API credential (HTTP 401). Verify KERNELBRIDGE_API_TOKEN is current and belongs to the configured KernelBridge environment.';
+
+        $this->actingAs($user)
+            ->post('/organization/license/refresh')
+            ->assertRedirect()
+            ->assertSessionHas('error', $message);
+
+        $this->get('/offline-activation-codes')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('flash.error', $message));
     }
 
     public function test_refresh_owner_merges_subscription_plan_features_and_preserves_empty_existing_grants(): void

@@ -181,13 +181,13 @@ class KernelBridgeLicenseService
             'expires_at' => $payload['ends_at'] ?? $payload['expires_at'] ?? null,
             'grace_expires_at' => $payload['grace_expires_at'] ?? null,
             'last_verified_at' => now(),
-            'entitlements' => $this->normalizeEntitlements($payload['entitlements'] ?? []),
+            'entitlements' => $this->normalizeEntitlements(
+                $this->extractEntitlementPayload($payload),
+            ),
             'entitlement_revision' => isset($payload['entitlement_revision'])
                 ? (int) $payload['entitlement_revision']
                 : null,
-            'entitlement_framework' => is_array($payload['entitlement_framework'] ?? null)
-                ? $payload['entitlement_framework']
-                : null,
+            'entitlement_framework' => $this->extractEntitlementFramework($payload),
             'provider_metadata' => [
                 'activation_code_redacted' => true,
                 'api_base_url' => $apiBaseUrl,
@@ -266,9 +266,8 @@ class KernelBridgeLicenseService
                     'entitlement_revision' => isset($link['entitlement_revision'])
                         ? (int) $link['entitlement_revision']
                         : $license->entitlement_revision,
-                    'entitlement_framework' => is_array($link['entitlement_framework'] ?? null)
-                        ? $link['entitlement_framework']
-                        : $license->entitlement_framework,
+                    'entitlement_framework' => $this->extractEntitlementFramework($link)
+                        ?? $license->entitlement_framework,
                     'provider_metadata' => $metadata,
                     'last_verified_at' => now(),
                 ])->save();
@@ -333,13 +332,9 @@ class KernelBridgeLicenseService
             'entitlement_revision' => isset($entitlements['entitlement_revision'])
                 ? (int) $entitlements['entitlement_revision']
                 : $license->entitlement_revision,
-            'entitlement_framework' => is_array($entitlements['entitlement_framework'] ?? null)
-                ? $entitlements['entitlement_framework']
-                : (
-                    is_array($subscription['entitlement_framework'] ?? null)
-                        ? $subscription['entitlement_framework']
-                        : $license->entitlement_framework
-                ),
+            'entitlement_framework' => $this->extractEntitlementFramework($entitlements)
+                ?? $this->extractEntitlementFramework($subscription)
+                ?? $license->entitlement_framework,
             'last_verified_at' => now(),
         ])->save();
 
@@ -390,9 +385,8 @@ class KernelBridgeLicenseService
             'entitlement_revision' => isset($link['entitlement_revision'])
                 ? (int) $link['entitlement_revision']
                 : $license->entitlement_revision,
-            'entitlement_framework' => is_array($link['entitlement_framework'] ?? null)
-                ? $link['entitlement_framework']
-                : $license->entitlement_framework,
+            'entitlement_framework' => $this->extractEntitlementFramework($link)
+                ?? $license->entitlement_framework,
             'provider_metadata' => $metadata,
             'last_verified_at' => now(),
         ])->save();
@@ -518,6 +512,31 @@ class KernelBridgeLicenseService
     /**
      * @return array<string, mixed>
      */
+    private function extractEntitlementFramework(array $payload): ?array
+    {
+        foreach ([
+            'entitlement_framework',
+            'plan.entitlement_framework',
+            'data.entitlement_framework',
+        ] as $path) {
+            $value = str_contains($path, '.')
+                ? data_get($payload, $path)
+                : ($payload[$path] ?? null);
+
+            if (is_object($value)) {
+                $value = json_decode(json_encode($value, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+            }
+            if (is_array($value) && $value !== []) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function extractEntitlementPayload(array $payload): mixed
     {
         foreach ([
@@ -546,7 +565,11 @@ class KernelBridgeLicenseService
     public function normalizeEntitlements(mixed $entitlements): array
     {
         if (! is_array($entitlements)) {
-            return [];
+            if (is_object($entitlements)) {
+                $entitlements = json_decode(json_encode($entitlements, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+            } else {
+                return [];
+            }
         }
 
         if (array_is_list($entitlements)) {
@@ -554,8 +577,10 @@ class KernelBridgeLicenseService
                 ->filter(fn (mixed $item): bool => is_array($item) && filled($item['key'] ?? $item['feature_key'] ?? null))
                 ->mapWithKeys(function (array $item): array {
                     $key = (string) ($item['key'] ?? $item['feature_key']);
-                    $enabled = ($item['enabled'] ?? $item['grant_enabled'] ?? true) === true
-                        || ($item['enabled'] ?? $item['grant_enabled'] ?? true) === 'enabled';
+                    $rawEnabled = $item['enabled'] ?? $item['grant_enabled'] ?? true;
+                    $enabled = is_bool($rawEnabled)
+                        ? $rawEnabled
+                        : in_array(strtolower(trim((string) $rawEnabled)), ['enabled','on','yes','true','1'], true);
                     $limit = $item['limit'] ?? $item['limit_value'] ?? null;
 
                     return [$key => $enabled === false
@@ -572,12 +597,29 @@ class KernelBridgeLicenseService
                 }
 
                 if (array_key_exists('limit', $grant)) {
-                    return ($grant['enabled'] ?? true) === false
+                    $rawEnabled = $grant['enabled'] ?? true;
+                    $enabled = is_bool($rawEnabled)
+                        ? $rawEnabled
+                        : in_array(strtolower(trim((string) $rawEnabled)), ['enabled','on','yes','true','1'], true);
+                    return $enabled === false
                         ? false
-                        : (in_array($grant['limit'], [null, 'enabled'], true) ? ($grant['enabled'] ?? true) : $grant['limit']);
+                        : (in_array($grant['limit'], [null, 'enabled'], true) ? $enabled : $grant['limit']);
                 }
 
-                return $grant['enabled'] ?? $grant;
+                $rawEnabled = $grant['enabled'] ?? $grant;
+                if (is_bool($rawEnabled)) {
+                    return $rawEnabled;
+                }
+                if (is_string($rawEnabled)) {
+                    $normalized = strtolower(trim($rawEnabled));
+                    if (in_array($normalized, ['enabled','on','yes','true','1'], true)) {
+                        return true;
+                    }
+                    if (in_array($normalized, ['disabled','off','no','false','0'], true)) {
+                        return false;
+                    }
+                }
+                return $rawEnabled;
             })
             ->all();
 
@@ -635,6 +677,9 @@ class KernelBridgeLicenseService
             ?? collect($response->json('errors', []))->flatten()->first()
             ?? sprintf('KernelBridge request failed with HTTP %d.', $response->status());
 
+        if ($response->status() === 401) {
+            $message = 'KernelBridge rejected the configured API credential (HTTP 401). Verify KERNELBRIDGE_API_TOKEN is current and belongs to the configured KernelBridge environment.';
+        }
         if ($response->status() === 403 && $message === 'This credential is restricted to installation licensing.') {
             $message = 'AlignEx is using an installation-only KernelBridge credential. Ask the deployment administrator to configure a product platform credential with the licensing:account-link scope in KERNELBRIDGE_API_TOKEN.';
         }

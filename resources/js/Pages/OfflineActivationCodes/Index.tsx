@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CheckCircle2, Copy, KeyRound, Loader2, MonitorDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { AlertBanner, DataTable, PageHeader, PortalAppShell, StatusBadge } from '@/Components/Platform';
@@ -42,10 +42,17 @@ type Props = {
     };
 };
 
+type PageProps = {
+    flash?: {
+        error?: string | null;
+    };
+};
+
 export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil, licenseEntitlements, signedEntitlementDiagnostics }: Props) {
     const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [refreshingEntitlements, setRefreshingEntitlements] = useState(false);
+    const flash = (usePage().props as PageProps).flash;
     const { post, processing, errors } = useForm({});
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -83,6 +90,10 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                     title="Offline Server Activation Codes"
                     description="Generate and manage codes used to activate AlignEx offline server installations."
                 />
+
+                {flash?.error && (
+                    <AlertBanner tone="danger" title="License refresh failed" message={flash.error} />
+                )}
 
                 {canManageLicense && (
                     <div className="flex flex-wrap gap-2">
@@ -214,7 +225,7 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                             </div>
                         ) : (
                             <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
-                                KernelBridge has not returned any raw plan grants for this subscription. Configure a product-platform API credential with the <code>licensing:account-link</code> scope, then refresh again.
+                                No raw plan grants are stored for this subscription. Confirm the plan is mapped to AlignEx&apos;s published entitlement catalog and that the configured credential can access its account-link and entitlement data. A refresh error appears above; HTTP 401 means the token was rejected, while HTTP 403 usually indicates missing product access or scope.
                             </div>
                         )}
                     </div>
