@@ -34,19 +34,11 @@ type Props = {
         status: string | null;
         expiresAt: string | null;
         lastVerifiedAt: string | null;
+        entitlementRevision: number | null;
+        entitlementFramework: Record<string, unknown> | null;
         features: Array<{ key: string; label: string }>;
         limits: Array<{ key: string; label: string; value: number | string | null; unit: string }>;
         raw: Record<string, unknown>;
-    };
-    signedEntitlementDiagnostics: {
-        licensed: boolean;
-        signature_verified: boolean;
-        plan_name: string | null;
-        features: string[];
-        limits: Array<{ key: string; value: number | string }>;
-        last_verified_at: string | null;
-        trusted_public_keys_count: number;
-        profile_ready: boolean;
     };
 };
 
@@ -130,60 +122,6 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                     <div className="rounded-md border border-border bg-white p-5 shadow-sm">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
-                                <h2 className="font-semibold text-slateDark">Signed entitlement snapshot</h2>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    KernelBridge signing-key state used for installation verification.
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                <StatusBadge
-                                    label={signedEntitlementDiagnostics.signature_verified ? 'Signature verified' : 'Signed snapshot not activated'}
-                                    tone={signedEntitlementDiagnostics.signature_verified ? 'success' : 'warning'}
-                                />
-                                <StatusBadge
-                                    label={signedEntitlementDiagnostics.licensed ? 'Licensed' : 'Not activated'}
-                                    tone={signedEntitlementDiagnostics.licensed ? 'success' : 'neutral'}
-                                />
-                            </div>
-                        </div>
-                        {signedEntitlementDiagnostics.plan_name && (
-                            <p className="mt-3 text-sm font-semibold text-primaryDark">{signedEntitlementDiagnostics.plan_name}</p>
-                        )}
-                        {signedEntitlementDiagnostics.features.length > 0 && (
-                            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                {signedEntitlementDiagnostics.features.map((feature) => (
-                                    <div key={feature} className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs font-semibold text-primaryDark">
-                                        {feature}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {signedEntitlementDiagnostics.limits.length > 0 && (
-                            <div className="mt-3 divide-y divide-border rounded-md border border-border">
-                                {signedEntitlementDiagnostics.limits.map((limit) => (
-                                    <div key={limit.key} className="flex items-center justify-between gap-4 px-3 py-2 text-xs">
-                                        <code className="break-all font-semibold text-slateDark">{limit.key}</code>
-                                        <span className="font-bold text-primaryDark">{String(limit.value)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {signedEntitlementDiagnostics.last_verified_at && (
-                            <p className="mt-3 text-xs text-slate-500">
-                                Last signed verification: {formatDate(signedEntitlementDiagnostics.last_verified_at)}
-                            </p>
-                        )}
-                        <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
-                            <span>Deployment profile: {signedEntitlementDiagnostics.profile_ready ? 'Ready' : 'Needs re-provisioning'}</span>
-                            <span>Trusted entitlement public keys: {signedEntitlementDiagnostics.trusted_public_keys_count}</span>
-                        </div>
-                    </div>
-                )}
-
-                {canManageLicense && (
-                    <div className="rounded-md border border-border bg-white p-5 shadow-sm">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                            <div>
                                 <h2 className="font-semibold text-slateDark">Available license entitlements</h2>
                                 <p className="mt-1 text-sm text-slate-500">
                                     Features and limits currently projected from KernelBridge.
@@ -242,7 +180,19 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
                             {licenseEntitlements.expiresAt && <span>License expiry: {formatDate(licenseEntitlements.expiresAt)}</span>}
                             {licenseEntitlements.lastVerifiedAt && <span>Last verified: {formatDate(licenseEntitlements.lastVerifiedAt)}</span>}
+                            {licenseEntitlements.entitlementRevision !== null && <span>Entitlement revision: {licenseEntitlements.entitlementRevision}</span>}
                         </div>
+
+                        {licenseEntitlements.entitlementFramework && (
+                            <details className="mt-4 rounded-md border border-border">
+                                <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                                    Entitlement framework
+                                </summary>
+                                <pre className="overflow-x-auto border-t border-border bg-slate-50 p-3 text-xs text-slate-700">
+                                    {JSON.stringify(licenseEntitlements.entitlementFramework, null, 2)}
+                                </pre>
+                            </details>
+                        )}
 
                         {Object.keys(licenseEntitlements.raw).length > 0 ? (
                             <div className="mt-4 rounded-md border border-border">

@@ -14,9 +14,6 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use KernelBridge\LicensingClient\Services\LicenseCacheService;
-use KernelBridge\LicensingClient\Services\DeploymentProfile as LicensingDeploymentProfile;
-use KernelBridge\LicensingClient\Models\DeploymentProfile as DeploymentProfileRecord;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -173,70 +170,6 @@ class OfflineActivationCodeController extends Controller
         }
         $canManageActivationCodes = $user->canManageOrganizationLicense()
             && $license?->isActive();
-        $signedEntitlementDiagnostics = [
-            'licensed' => false,
-            'signature_verified' => false,
-            'plan_name' => null,
-            'features' => [],
-            'limits' => [],
-            'last_verified_at' => null,
-            'trusted_public_keys_count' => 0,
-            'profile_ready' => false,
-        ];
-        try {
-            $cache = app(LicenseCacheService::class);
-            $profile = app(LicensingDeploymentProfile::class);
-            $trustedKeys = (array) config('kernelbridge-licensing.entitlement_public_keys', []);
-            $profileReady = true;
-            try {
-                $profile->assertReady();
-            } catch (\Throwable) {
-                $profileReady = DeploymentProfileRecord::query()
-                    ->where('product_code', $profile->productCode())
-                    ->latest()
-                    ->get()
-                    ->contains(fn (DeploymentProfileRecord $record): bool => hash_equals(
-                        $record->fingerprint,
-                        $profile->fingerprint(),
-                    ));
-            }
-            $state = $cache->state();
-            $claims = $cache->signatureIsValid($state)
-                ? json_decode(
-                    $state->server_signed_entitlements['payload_json'] ?? '',
-                    true,
-                    512,
-                    JSON_THROW_ON_ERROR,
-                )
-                : null;
-            $payload = is_array($state->entitlement_payload) ? $state->entitlement_payload : [];
-            $signedEntitlementDiagnostics = [
-                'licensed' => $cache->hasUsableLicense(),
-                'signature_verified' => is_array($claims),
-                'plan_name' => data_get($claims, 'subscription.primary_package')
-                    ?? data_get($payload, 'subscription.primary_package'),
-                'features' => is_array($payload['features'] ?? null) ? array_keys(array_filter(
-                    $payload['features'],
-                    fn (mixed $grant): bool => is_array($grant)
-                        && (($grant['enabled'] ?? false) === true),
-                )) : [],
-                'limits' => is_array($payload['features'] ?? null) ? collect($payload['features'])
-                    ->filter(fn (mixed $grant): bool => is_array($grant)
-                        && array_key_exists('limit', $grant)
-                        && $grant['limit'] !== null)
-                    ->map(fn (mixed $grant, string $key): array => [
-                        'key' => $key,
-                        'value' => $grant['limit'],
-                    ])
-                    ->values()
-                    ->all() : [],
-                'last_verified_at' => $state->last_successful_verification_at?->toISOString(),
-                'trusted_public_keys_count' => count($trustedKeys),
-                'profile_ready' => $profileReady,
-            ];
-        } catch (\Throwable) {
-            $signedEntitlementDiagnostics['licensed'] = false;
-        }
         $codes = $canManageActivationCodes ? OfflineActivationCode::query()
             ->with(['creator:id,name,email', 'organization:id,name', 'cbtCenter:id,name', 'licenseOwner', 'activations'])
             ->where('license_owner_type', $owner->getMorphClass())
@@ -257,11 +190,12 @@ class OfflineActivationCodeController extends Controller
                 'status' => $license?->status,
                 'expiresAt' => $license?->expires_at?->toISOString(),
                 'lastVerifiedAt' => $license?->last_verified_at?->toISOString(),
+                'entitlementRevision' => $license?->entitlement_revision,
+                'entitlementFramework' => $license?->entitlement_framework,
                 'features' => $featureGrants,
                 'limits' => $limitGrants,
                 'raw' => $license ? (array) $license->entitlements : [],
             ],
-            'signedEntitlementDiagnostics' => $signedEntitlementDiagnostics,
         ]);
     }
 

@@ -14,16 +14,12 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
-use KernelBridge\LicensingClient\Services\LicenseActivationService;
-use KernelBridge\LicensingClient\Exceptions\KernelBridgeApiException;
-use KernelBridge\LicensingClient\Exceptions\KernelBridgeUnavailableException;
-use KernelBridge\LicensingClient\Services\DeploymentProfileException;
 
 class OrganizationLicenseActivationPage extends Component
 {
     public string $activationCode = '';
 
-    public function activate(KernelBridgeLicenseService $licenses, LicenseActivationService $activation): void
+    public function activate(KernelBridgeLicenseService $licenses): void
     {
         $this->resetErrorBag();
         $owner = $this->licenseOwner();
@@ -47,13 +43,6 @@ class OrganizationLicenseActivationPage extends Component
             $this->addValidationErrors($exception);
         } catch (ConnectionException $exception) {
             $this->reportConnectionFailure($exception);
-        } catch (KernelBridgeApiException|KernelBridgeUnavailableException|DeploymentProfileException|\LogicException $exception) {
-            $this->addError(
-                'activationCode',
-                $exception instanceof \LogicException
-                    ? ($exception->getMessage() ?: 'The KernelBridge deployment profile or signing-key configuration is incomplete.')
-                    : $exception->getMessage(),
-            );
         }
     }
 
