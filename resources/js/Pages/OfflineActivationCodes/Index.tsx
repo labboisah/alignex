@@ -38,9 +38,17 @@ type Props = {
         limits: Array<{ key: string; label: string; value: number | string | null; unit: string }>;
         raw: Record<string, unknown>;
     };
+    signedEntitlementDiagnostics: {
+        licensed: boolean;
+        signature_verified: boolean;
+        plan_name: string | null;
+        features: string[];
+        limits: Array<{ key: string; value: number | string }>;
+        last_verified_at: string | null;
+    };
 };
 
-export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil, licenseEntitlements }: Props) {
+export default function OfflineActivationCodesIndex({ codes, canGenerateCode, canManageActivationCodes, canManageLicense, generationLockedUntil, licenseEntitlements, signedEntitlementDiagnostics }: Props) {
     const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
     const [refreshingEntitlements, setRefreshingEntitlements] = useState(false);
@@ -113,6 +121,56 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                             <ShieldCheck className="h-4 w-4" />
                             Reset link and relink
                         </Button>
+                    </div>
+                )}
+
+                {canManageLicense && (
+                    <div className="rounded-md border border-border bg-white p-5 shadow-sm">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <h2 className="font-semibold text-slateDark">Signed entitlement snapshot</h2>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    KernelBridge signing-key state used for installation verification.
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <StatusBadge
+                                    label={signedEntitlementDiagnostics.signature_verified ? 'Signature verified' : 'Signature unavailable'}
+                                    tone={signedEntitlementDiagnostics.signature_verified ? 'success' : 'warning'}
+                                />
+                                <StatusBadge
+                                    label={signedEntitlementDiagnostics.licensed ? 'Licensed' : 'Not activated'}
+                                    tone={signedEntitlementDiagnostics.licensed ? 'success' : 'neutral'}
+                                />
+                            </div>
+                        </div>
+                        {signedEntitlementDiagnostics.plan_name && (
+                            <p className="mt-3 text-sm font-semibold text-primaryDark">{signedEntitlementDiagnostics.plan_name}</p>
+                        )}
+                        {signedEntitlementDiagnostics.features.length > 0 && (
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                {signedEntitlementDiagnostics.features.map((feature) => (
+                                    <div key={feature} className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs font-semibold text-primaryDark">
+                                        {feature}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {signedEntitlementDiagnostics.limits.length > 0 && (
+                            <div className="mt-3 divide-y divide-border rounded-md border border-border">
+                                {signedEntitlementDiagnostics.limits.map((limit) => (
+                                    <div key={limit.key} className="flex items-center justify-between gap-4 px-3 py-2 text-xs">
+                                        <code className="break-all font-semibold text-slateDark">{limit.key}</code>
+                                        <span className="font-bold text-primaryDark">{String(limit.value)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {signedEntitlementDiagnostics.last_verified_at && (
+                            <p className="mt-3 text-xs text-slate-500">
+                                Last signed verification: {formatDate(signedEntitlementDiagnostics.last_verified_at)}
+                            </p>
+                        )}
                     </div>
                 )}
 

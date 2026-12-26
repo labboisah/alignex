@@ -94,6 +94,37 @@ class PublishEntitlementCatalogCommandTest extends TestCase
         });
     }
 
+    public function test_framework_grants_override_legacy_entitlement_keys(): void
+    {
+        $license = new OrganizationLicenseAssociation;
+        $license->forceFill([
+            'status' => 'active',
+            'entitlements' => [
+                'delivery_online' => 'disabled',
+                'alignex.limit.max_server' => 1,
+            ],
+            'entitlement_framework' => [
+                'grants' => [
+                    'alignex.feature.exam-delivery.online-delivery' => [
+                        'type' => 'capability',
+                        'enabled' => true,
+                    ],
+                    'alignex.limit.max_server' => [
+                        'type' => 'limit',
+                        'state' => 'finite',
+                        'value' => 3,
+                        'unit' => 'server_installations',
+                        'scope' => 'subscription',
+                    ],
+                ],
+            ],
+        ]);
+
+        $entitlements = app(OrganizationLicenseEntitlements::class);
+        $this->assertTrue($entitlements->features($license)['online_delivery']);
+        $this->assertSame(3.0, $entitlements->limit($license, 'max_server'));
+    }
+
     public function test_namespaced_catalog_features_and_server_limit_are_read_with_legacy_fallback(): void
     {
         $license = new OrganizationLicenseAssociation;

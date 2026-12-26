@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use KernelBridge\LicensingClient\Services\LicenseCacheService;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -170,6 +171,51 @@ class OfflineActivationCodeController extends Controller
         }
         $canManageActivationCodes = $user->canManageOrganizationLicense()
             && $license?->isActive();
+        $signedEntitlementDiagnostics = [
+            'licensed' => false,
+            'signature_verified' => false,
+            'plan_name' => null,
+            'features' => [],
+            'limits' => [],
+            'last_verified_at' => null,
+        ];
+        try {
+            $cache = app(LicenseCacheService::class);
+            $state = $cache->state();
+            $claims = $cache->signatureIsValid($state)
+                ? json_decode(
+                    $state->server_signed_entitlements['payload_json'] ?? '',
+                    true,
+                    512,
+                    JSON_THROW_ON_ERROR,
+                )
+                : null;
+            $payload = is_array($state->entitlement_payload) ? $state->entitlement_payload : [];
+            $signedEntitlementDiagnostics = [
+                'licensed' => $cache->hasUsableLicense(),
+                'signature_verified' => is_array($claims),
+                'plan_name' => data_get($claims, 'subscription.primary_package')
+                    ?? data_get($payload, 'subscription.primary_package'),
+                'features' => is_array($payload['features'] ?? null) ? array_keys(array_filter(
+                    $payload['features'],
+                    fn (mixed $grant): bool => is_array($grant)
+                        && (($grant['enabled'] ?? false) === true),
+                )) : [],
+                'limits' => is_array($payload['features'] ?? null) ? collect($payload['features'])
+                    ->filter(fn (mixed $grant): bool => is_array($grant)
+                        && array_key_exists('limit', $grant)
+                        && $grant['limit'] !== null)
+                    ->map(fn (mixed $grant, string $key): array => [
+                        'key' => $key,
+                        'value' => $grant['limit'],
+                    ])
+                    ->values()
+                    ->all() : [],
+                'last_verified_at' => $state->last_successful_verification_at?->toISOString(),
+            ];
+        } catch (\Throwable) {
+            $signedEntitlementDiagnostics['licensed'] = false;
+        }
         $codes = $canManageActivationCodes ? OfflineActivationCode::query()
             ->with(['creator:id,name,email', 'organization:id,name', 'cbtCenter:id,name', 'licenseOwner', 'activations'])
             ->where('license_owner_type', $owner->getMorphClass())
@@ -194,6 +240,7 @@ class OfflineActivationCodeController extends Controller
                 'limits' => $limitGrants,
                 'raw' => $license ? (array) $license->entitlements : [],
             ],
+            'signedEntitlementDiagnostics' => $signedEntitlementDiagnostics,
         ]);
     }
 

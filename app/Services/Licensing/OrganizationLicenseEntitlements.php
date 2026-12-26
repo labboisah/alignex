@@ -57,13 +57,24 @@ class OrganizationLicenseEntitlements
     {
         $active = $license->isActive();
         $entitlements = (array) $license->entitlements;
+        $framework = (array) $license->entitlement_framework;
+        $frameworkGrants = (array) ($framework['grants'] ?? []);
         $aliases = (array) config('kernelbridge.feature_aliases', []);
         $catalogCapabilities = (array) config('entitlement_framework.feature_capabilities', []);
 
         return collect(PlanFeatures::labels())
-            ->map(function (string $label, string $key) use ($active, $entitlements, $aliases, $catalogCapabilities): bool {
+            ->map(function (string $label, string $key) use ($active, $entitlements, $frameworkGrants, $aliases, $catalogCapabilities): bool {
                 if (! $active) {
                     return false;
+                }
+
+                $catalogKey = $catalogCapabilities[$key] ?? null;
+                if (is_string($catalogKey) && isset($frameworkGrants[$catalogKey])) {
+                    $grant = $frameworkGrants[$catalogKey];
+                    if (is_array($grant)
+                        && ($grant['type'] ?? null) === 'capability') {
+                        return ($grant['enabled'] ?? false) === true;
+                    }
                 }
 
                 $value = $entitlements[$key] ?? null;
@@ -106,8 +117,19 @@ class OrganizationLicenseEntitlements
     public function limit(OrganizationLicenseAssociation $license, string $key): int|float|null
     {
         $entitlements = (array) $license->entitlements;
+        $framework = (array) $license->entitlement_framework;
+        $frameworkGrants = (array) ($framework['grants'] ?? []);
         $catalogKey = 'alignex.limit.'.ltrim($key, '.');
         $keys = [$catalogKey, $key];
+
+        if (isset($frameworkGrants[$catalogKey])) {
+            $grant = $frameworkGrants[$catalogKey];
+            if (is_array($grant) && ($grant['type'] ?? null) === 'limit') {
+                return ($grant['state'] ?? null) === 'unlimited'
+                    ? INF
+                    : (is_numeric($grant['value'] ?? null) ? (float) $grant['value'] : null);
+            }
+        }
 
         $legacyAliases = [
             'max_exams' => 'max_exams_per_month',

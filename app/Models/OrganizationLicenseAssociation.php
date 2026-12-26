@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-#[Fillable(['organization_id', 'license_owner_type', 'license_owner_id', 'business_uuid', 'provider', 'product_code', 'license_uuid', 'subscription_uuid', 'status', 'expires_at', 'grace_expires_at', 'last_verified_at', 'entitlements', 'provider_metadata'])]
+#[Fillable(['organization_id', 'license_owner_type', 'license_owner_id', 'business_uuid', 'provider', 'product_code', 'license_uuid', 'subscription_uuid', 'status', 'expires_at', 'grace_expires_at', 'last_verified_at', 'entitlements', 'entitlement_revision', 'entitlement_framework', 'provider_metadata'])]
 class OrganizationLicenseAssociation extends Model
 {
     protected function casts(): array
@@ -17,6 +17,7 @@ class OrganizationLicenseAssociation extends Model
             'grace_expires_at' => 'datetime',
             'last_verified_at' => 'datetime',
             'entitlements' => 'array',
+            'entitlement_framework' => 'array',
             'provider_metadata' => 'array',
         ];
     }

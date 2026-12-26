@@ -182,6 +182,12 @@ class KernelBridgeLicenseService
             'grace_expires_at' => $payload['grace_expires_at'] ?? null,
             'last_verified_at' => now(),
             'entitlements' => $this->normalizeEntitlements($payload['entitlements'] ?? []),
+            'entitlement_revision' => isset($payload['entitlement_revision'])
+                ? (int) $payload['entitlement_revision']
+                : null,
+            'entitlement_framework' => is_array($payload['entitlement_framework'] ?? null)
+                ? $payload['entitlement_framework']
+                : null,
             'provider_metadata' => [
                 'activation_code_redacted' => true,
                 'api_base_url' => $apiBaseUrl,
@@ -257,6 +263,12 @@ class KernelBridgeLicenseService
                     'entitlements' => $normalizedLinkEntitlements === []
                         ? $license->entitlements
                         : $normalizedLinkEntitlements,
+                    'entitlement_revision' => isset($link['entitlement_revision'])
+                        ? (int) $link['entitlement_revision']
+                        : $license->entitlement_revision,
+                    'entitlement_framework' => is_array($link['entitlement_framework'] ?? null)
+                        ? $link['entitlement_framework']
+                        : $license->entitlement_framework,
                     'provider_metadata' => $metadata,
                     'last_verified_at' => now(),
                 ])->save();
@@ -318,6 +330,16 @@ class KernelBridgeLicenseService
             'grace_expires_at' => $subscription['grace_ends_at'] ?? null,
             'provider_metadata' => $metadata,
             'entitlements' => $entitlementProjection,
+            'entitlement_revision' => isset($entitlements['entitlement_revision'])
+                ? (int) $entitlements['entitlement_revision']
+                : $license->entitlement_revision,
+            'entitlement_framework' => is_array($entitlements['entitlement_framework'] ?? null)
+                ? $entitlements['entitlement_framework']
+                : (
+                    is_array($subscription['entitlement_framework'] ?? null)
+                        ? $subscription['entitlement_framework']
+                        : $license->entitlement_framework
+                ),
             'last_verified_at' => now(),
         ])->save();
 
@@ -365,6 +387,12 @@ class KernelBridgeLicenseService
             'entitlements' => $normalizedLinkEntitlements === []
                 ? (array) $license->entitlements
                 : $normalizedLinkEntitlements,
+            'entitlement_revision' => isset($link['entitlement_revision'])
+                ? (int) $link['entitlement_revision']
+                : $license->entitlement_revision,
+            'entitlement_framework' => is_array($link['entitlement_framework'] ?? null)
+                ? $link['entitlement_framework']
+                : $license->entitlement_framework,
             'provider_metadata' => $metadata,
             'last_verified_at' => now(),
         ])->save();
