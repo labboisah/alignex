@@ -45,6 +45,8 @@ type Props = {
         features: string[];
         limits: Array<{ key: string; value: number | string }>;
         last_verified_at: string | null;
+        trusted_public_keys_count: number;
+        profile_ready: boolean;
     };
 };
 
@@ -135,7 +137,7 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 <StatusBadge
-                                    label={signedEntitlementDiagnostics.signature_verified ? 'Signature verified' : 'Signature unavailable'}
+                                    label={signedEntitlementDiagnostics.signature_verified ? 'Signature verified' : 'Signed snapshot not activated'}
                                     tone={signedEntitlementDiagnostics.signature_verified ? 'success' : 'warning'}
                                 />
                                 <StatusBadge
@@ -171,6 +173,10 @@ export default function OfflineActivationCodesIndex({ codes, canGenerateCode, ca
                                 Last signed verification: {formatDate(signedEntitlementDiagnostics.last_verified_at)}
                             </p>
                         )}
+                        <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+                            <span>Deployment profile: {signedEntitlementDiagnostics.profile_ready ? 'Ready' : 'Needs re-provisioning'}</span>
+                            <span>Trusted entitlement public keys: {signedEntitlementDiagnostics.trusted_public_keys_count}</span>
+                        </div>
                     </div>
                 )}
 

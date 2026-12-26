@@ -14,12 +14,16 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use KernelBridge\LicensingClient\Services\LicenseActivationService;
+use KernelBridge\LicensingClient\Exceptions\KernelBridgeApiException;
+use KernelBridge\LicensingClient\Exceptions\KernelBridgeUnavailableException;
+use KernelBridge\LicensingClient\Services\DeploymentProfileException;
 
 class OrganizationLicenseActivationPage extends Component
 {
     public string $activationCode = '';
 
-    public function activate(KernelBridgeLicenseService $licenses): void
+    public function activate(KernelBridgeLicenseService $licenses, LicenseActivationService $activation): void
     {
         $this->resetErrorBag();
         $owner = $this->licenseOwner();
@@ -31,18 +35,34 @@ class OrganizationLicenseActivationPage extends Component
         ]);
 
         try {
-            $license = $licenses->redeemActivationCodeForOwner($owner, $this->activationCode);
+            $activationCode = trim($this->activationCode);
             $this->activationCode = '';
 
-            if ($this->redirectIfAccountLinkApproved($license)) {
+            $trustedPublicKeys = (array) config('kernelbridge-licensing.entitlement_public_keys', []);
+            $unifiedEnabled = (bool) config('kernelbridge-licensing.unified_activation_enabled', false);
+            if (! app()->environment('testing') && $unifiedEnabled && $trustedPublicKeys !== []) {
+                $activation->activateWithCode($activationCode, $owner->name);
+                session()->flash('status', 'KernelBridge signed entitlement snapshot activated.');
+                $this->redirectRoute('dashboard', navigate: true);
                 return;
             }
 
+            $license = $licenses->redeemActivationCodeForOwner($owner, $activationCode);
+            if ($this->redirectIfAccountLinkApproved($license)) {
+                return;
+            }
             session()->flash('status', 'KernelBridge account-link status updated.');
         } catch (ValidationException $exception) {
             $this->addValidationErrors($exception);
         } catch (ConnectionException $exception) {
             $this->reportConnectionFailure($exception);
+        } catch (KernelBridgeApiException|KernelBridgeUnavailableException|DeploymentProfileException|\LogicException $exception) {
+            $this->addError(
+                'activationCode',
+                $exception instanceof \LogicException
+                    ? ($exception->getMessage() ?: 'The KernelBridge deployment profile or signing-key configuration is incomplete.')
+                    : $exception->getMessage(),
+            );
         }
     }
 

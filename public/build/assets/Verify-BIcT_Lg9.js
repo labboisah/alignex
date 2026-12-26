@@ -1,0 +1,1 @@
+import{j as t}from"./app-B3H0ZCb5.js";import{Lookup as r}from"./Self-C6_HeaY2.js";import"./button-CD0Pmfnt.js";import"./clsx-B-dksMZM.js";function p(){return t.jsx(r,{title:"Verify Result",endpoint:"/api/results/verify",fields:["hash"]})}export{p as default};

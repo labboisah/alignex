@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use KernelBridge\LicensingClient\Services\LicenseCacheService;
+use KernelBridge\LicensingClient\Services\DeploymentProfile as LicensingDeploymentProfile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -178,9 +179,19 @@ class OfflineActivationCodeController extends Controller
             'features' => [],
             'limits' => [],
             'last_verified_at' => null,
+            'trusted_public_keys_count' => 0,
+            'profile_ready' => false,
         ];
         try {
             $cache = app(LicenseCacheService::class);
+            $profile = app(LicensingDeploymentProfile::class);
+            $trustedKeys = (array) config('kernelbridge-licensing.entitlement_public_keys', []);
+            $profileReady = true;
+            try {
+                $profile->assertReady();
+            } catch (\Throwable) {
+                $profileReady = false;
+            }
             $state = $cache->state();
             $claims = $cache->signatureIsValid($state)
                 ? json_decode(
@@ -212,6 +223,8 @@ class OfflineActivationCodeController extends Controller
                     ->values()
                     ->all() : [],
                 'last_verified_at' => $state->last_successful_verification_at?->toISOString(),
+                'trusted_public_keys_count' => count($trustedKeys),
+                'profile_ready' => $profileReady,
             ];
         } catch (\Throwable) {
             $signedEntitlementDiagnostics['licensed'] = false;
