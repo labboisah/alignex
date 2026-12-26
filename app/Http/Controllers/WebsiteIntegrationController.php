@@ -134,6 +134,7 @@ class WebsiteIntegrationController extends Controller
         int $integration,
         ClientAppOwnerService $owners,
         ClientAppCredentialService $credentials,
+        ClientAppIntegrationAuditService $audit,
     ): RedirectResponse {
         $owner = $this->owner($request->user(), $owners);
         $record = $this->integrationForOwner($owner, $integration);

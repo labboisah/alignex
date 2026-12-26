@@ -427,6 +427,30 @@ class ClientAppIntegrationTest extends TestCase
         $this->withToken($newToken)->getJson('/api/integrations/v1/me')->assertOk();
     }
 
+    public function test_website_integration_rotation_records_an_audit_event_and_returns_credentials(): void
+    {
+        $organization = $this->createLicensedOrganization();
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_ADMIN,
+            'organization_id' => $organization->id,
+        ]);
+        $this->actingAs($admin)->post('/website-integrations', [
+            'name' => 'Website Rotation Test',
+            'platform' => 'php',
+            'result_webhook_url' => 'https://client.example.test/webhooks/alignex',
+        ])->assertRedirect();
+        $integration = ClientAppIntegration::query()->sole();
+
+        $this->post(route('website-integrations.rotate', $integration))
+            ->assertRedirect()
+            ->assertSessionHas('client_integration_credentials');
+
+        $this->assertDatabaseHas('client_app_integration_events', [
+            'client_app_integration_id' => $integration->id,
+            'event_type' => 'integration.credentials_rotated',
+        ]);
+    }
+
     public function test_insecure_result_webhook_urls_are_rejected(): void
     {
         $organization = $this->createLicensedOrganization();
