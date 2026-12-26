@@ -134,6 +134,15 @@ class OfflineActivationCodeController extends Controller
                 ->values()
                 ->all();
             $limitGrants = [...$limitGrants, ...$legacyLimitGrants];
+            $limitGrants = collect($limitGrants)
+                ->map(function (array $limit): array {
+                    if (is_float($limit['value']) && is_infinite($limit['value'])) {
+                        $limit['value'] = 'unlimited';
+                    }
+
+                    return $limit;
+                })
+                ->all();
             $rawLimits = (array) $license->entitlements;
             $rawLimitGrants = collect($legacyLimits)
                 ->map(function (array $definition, string $key) use ($rawLimits): ?array {
